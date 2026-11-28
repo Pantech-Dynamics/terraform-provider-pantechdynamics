@@ -3,32 +3,35 @@
 page_title: "pantechdynamics_object_storage_key Resource - pantechdynamics"
 subcategory: ""
 description: |-
-  An S3 access key for the organization's buckets (object storage, closed beta). Use access_key_id and secret_access_key with any S3 tool at endpoint. The secret is returned only when the key is created, so it lives in Terraform state: keep state somewhere safe. Keys cannot change; every argument replaces the key.
+  An S3 access key for the organization's buckets (object storage, closed beta). Use access_key_id and secret_access_key with any S3-compatible tool at endpoint. The secret is returned only when the key is created, so it lives in Terraform state: keep state somewhere safe. Keys cannot change; every argument replaces the key.
 ---
 
 # pantechdynamics_object_storage_key (Resource)
 
-An S3 access key for the organization's buckets (object storage, closed beta). Use access_key_id and secret_access_key with any S3 tool at endpoint. The secret is returned only when the key is created, so it lives in Terraform state: keep state somewhere safe. Keys cannot change; every argument replaces the key.
+An S3 access key for the organization's buckets (object storage, closed beta). Use access_key_id and secret_access_key with any S3-compatible tool at endpoint. The secret is returned only when the key is created, so it lives in Terraform state: keep state somewhere safe. Keys cannot change; every argument replaces the key.
 
 ## Example Usage
 
 ```terraform
-# An access key for the application, limited to one bucket. Its secret is
-# shown only when the key is created, so it is kept in Terraform state: treat
-# the state as a secret. Keys cannot change: changing any argument issues a
-# new key.
+# An access key for the application, limited to one bucket and one prefix, with
+# an expiry date. Its secret is shown only when the key is created, so it is
+# kept in Terraform state: treat the state as a secret. Keys cannot change:
+# changing any argument issues a new key.
 resource "pantechdynamics_object_storage_key" "app" {
-  name    = "app"
-  buckets = [pantechdynamics_bucket.uploads.name]
+  name        = "app-uploads"
+  permissions = "write_only"
+  buckets     = [pantechdynamics_bucket.uploads.name]
+  prefixes    = ["incoming/"]
+  expires_at  = "2027-01-01T00:00:00Z"
 }
 
 # A read-only key for every bucket in the organization.
 resource "pantechdynamics_object_storage_key" "reader" {
-  name      = "backup-reader"
-  read_only = true
+  name        = "backup-reader"
+  permissions = "read_only"
 }
 
-# AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY for any S3 tool, at endpoint.
+# Credentials to configure S3-compatible clients targeting endpoint.
 output "app_access_key_id" {
   value = pantechdynamics_object_storage_key.app.access_key_id
 }
@@ -48,8 +51,11 @@ output "app_secret_access_key" {
 
 ### Optional
 
-- `buckets` (Set of String) Bucket names the key may use. Leave it out for every bucket in the organization. Changing it replaces the key.
-- `read_only` (Boolean) The key may read but not write or delete. Defaults to false. Changing it replaces the key.
+- `buckets` (Set of String) Bucket names (not bkt_ ids) the key may use, at most 100. Leave it out for every bucket in the organization. Changing it replaces the key.
+- `expires_at` (String) When the key stops working, in RFC 3339 format such as "2027-01-01T00:00:00Z" (in the future, at most 10 years ahead). Leave it out for a key that does not expire. Changing it replaces the key.
+- `permissions` (String) Access level for the key: "read_write" (default), "read_only" (read and list only), or "write_only" (upload only; cannot read, list or delete). Defaults to "read_only" when read_only = true, otherwise "read_write". Changing it replaces the key.
+- `prefixes` (Set of String) Object key prefixes the key may access, such as "uploads/". Leave it out for every object. At most 20 prefixes, each 1 to 512 characters, not starting with "/" and without "*" or "?". Changing it replaces the key.
+- `read_only` (Boolean) Whether the key may only read and list. Kept for backward compatibility with permissions = "read_only"; cannot conflict with permissions. Defaults to false unless permissions = "read_only". Changing it replaces the key.
 - `region` (String) Region code, such as "af-abj". Leave it out for the default region. Changing it replaces the key.
 
 ### Read-Only

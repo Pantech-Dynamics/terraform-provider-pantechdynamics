@@ -82,6 +82,7 @@ type model struct {
 	QuotaBytes        types.Int64    `tfsdk:"quota_bytes"`
 	Versioning        types.Bool     `tfsdk:"versioning"`
 	ObjectLock        types.Bool     `tfsdk:"object_lock"`
+	Encryption        types.String   `tfsdk:"encryption"`
 	PublicPrefixes    types.Set      `tfsdk:"public_prefixes"`
 	Tags              types.Map      `tfsdk:"tags"`
 	CORSRules         types.List     `tfsdk:"cors_rules"`
@@ -143,6 +144,13 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Computed:      true,
 				Default:       booldefault.StaticBool(false),
 				PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
+			},
+			"encryption": schema.StringAttribute{
+				Description: "Default server-side encryption applied to newly written objects: \"none\" (the default) or \"sse_s3\". Changes in place.",
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(client.BucketEncryptionNone),
+				Validators:  []validator.String{resourcekit.OneOf(client.BucketEncryptionNone, client.BucketEncryptionSSES3)},
 			},
 			"public_prefixes": schema.SetAttribute{
 				Description: "Key prefixes anyone may read without a key, such as \"public/\". Leave it out for a wholly private bucket. Changes in place.",
@@ -700,6 +708,9 @@ func toCreateRequest(ctx context.Context, plan model) (client.CreateBucketReques
 	if !plan.Region.IsNull() && !plan.Region.IsUnknown() {
 		req.Region = plan.Region.ValueString()
 	}
+	if !plan.Encryption.IsNull() && !plan.Encryption.IsUnknown() {
+		req.Encryption = plan.Encryption.ValueString()
+	}
 	prefixes, diags := setStrings(ctx, plan.PublicPrefixes)
 	req.PublicPrefixes = prefixes
 	return req, diags
@@ -716,6 +727,10 @@ func toUpdateRequest(ctx context.Context, state, plan model) (client.UpdateBucke
 	if !plan.Versioning.Equal(state.Versioning) {
 		v := plan.Versioning.ValueBool()
 		req.Versioning, changed = &v, true
+	}
+	if !plan.Encryption.Equal(state.Encryption) {
+		e := plan.Encryption.ValueString()
+		req.Encryption, changed = &e, true
 	}
 	want, diags := setStrings(ctx, plan.PublicPrefixes)
 	had, d := setStrings(ctx, state.PublicPrefixes)
@@ -737,6 +752,10 @@ func fromAPIResponse(ctx context.Context, prev model, b *client.Bucket, rules bu
 	if force.IsNull() || force.IsUnknown() {
 		force = types.BoolValue(false)
 	}
+	enc := b.Encryption
+	if enc == "" {
+		enc = client.BucketEncryptionNone
+	}
 	return model{
 		ID:                types.StringValue(b.ID),
 		Name:              types.StringValue(b.Name),
@@ -744,6 +763,7 @@ func fromAPIResponse(ctx context.Context, prev model, b *client.Bucket, rules bu
 		QuotaBytes:        types.Int64Value(b.QuotaBytes),
 		Versioning:        types.BoolValue(b.Versioning),
 		ObjectLock:        types.BoolValue(b.ObjectLock),
+		Encryption:        types.StringValue(enc),
 		PublicPrefixes:    statePrefixes(ctx, prev.PublicPrefixes, b.PublicPrefixes, diags),
 		Tags:              stateTags(ctx, prev.Tags, rules.tags, diags),
 		CORSRules:         stateCORSRules(ctx, prev.CORSRules, rules.cors, diags),
@@ -794,7 +814,7 @@ func sameSet(a, b []string) bool {
 // attributeFor maps the fields a 422 can name to schema attributes.
 func attributeFor(field string) (path.Path, bool) {
 	switch field {
-	case "name", "region", "quota_bytes", "versioning", "object_lock", "public_prefixes", "tags":
+	case "name", "region", "quota_bytes", "versioning", "object_lock", "encryption", "public_prefixes", "tags":
 		return path.Root(field), true
 	}
 	return path.Path{}, false
@@ -803,6 +823,8 @@ func attributeFor(field string) (path.Path, bool) {
 // hints explain the refusals a user can act on.
 var hints = map[string]string{
 	client.CodeObjectStorageNotEnabled:  "Object storage is in closed beta and is not switched on for your organization. Ask support to join the beta.",
+	client.CodePublicAccessBlocked:      "Block All Public Access is enabled for your organization. Turn it off in pantechdynamics_object_storage_settings before setting public_prefixes.",
+	client.CodeSSES3Unavailable:         "Default server-side encryption (sse_s3) is not available in this region yet.",
 	"BUCKET_NAME_TAKEN":                 "Bucket names are shared by every customer, and this one is taken. Choose another name.",
 	"BUCKET_LIMIT_REACHED":              "Your organization already has the most buckets it may have. Delete one you no longer use.",
 	"BUCKET_NOT_EMPTY":                  "The bucket still holds objects. Set force_destroy = true and apply, then destroy again to delete them with it.",

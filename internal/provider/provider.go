@@ -23,11 +23,15 @@ import (
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/lookups"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/plans"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/regions"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/sharedbuckets"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/webhookeventtypes"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/accesspolicy"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/accesspolicyattachment"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/accesssettings"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/bucket"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/bucketdomain"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/bucketnotification"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/bucketshare"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/certificate"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/certificateimport"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/cloudconnection"
@@ -47,6 +51,7 @@ import (
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/loadbalancer"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/network"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/objectstoragekey"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/objectstoragesettings"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/portforward"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/publicip"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/registrynamespace"
@@ -223,6 +228,9 @@ func (p *PantechDynamicsProvider) Resources(_ context.Context) []func() resource
 		certificate.New,
 		certificateimport.New,
 		bucket.New,
+		bucketdomain.New,
+		bucketnotification.New,
+		bucketshare.New,
 		containerrepository.New,
 		database.New,
 		databasesnapshot.New,
@@ -235,6 +243,7 @@ func (p *PantechDynamicsProvider) Resources(_ context.Context) []func() resource
 		firewallrule.New,
 		registrynamespace.New,
 		objectstoragekey.New,
+		objectstoragesettings.New,
 		registrytoken.New,
 		instance.New,
 		kubernetescluster.New,
@@ -296,6 +305,7 @@ func (p *PantechDynamicsProvider) DataSources(_ context.Context) []func() dataso
 		plans.NewSingle,
 		regions.New,
 		regions.NewSingle,
+		sharedbuckets.New,
 		webhookeventtypes.New,
 	}
 }

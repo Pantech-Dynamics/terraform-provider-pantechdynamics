@@ -51,7 +51,7 @@ func fixture() *fakeAPI {
 		buckets: []client.Bucket{
 			{
 				ID: "bkt_1", Name: "uploads", Region: "af-abj", Endpoint: "https://s3.af-abj.pantechdynamics.com",
-				QuotaBytes: 1 << 30, SizeBytes: 100, ObjectCount: 1, Versioning: true, ObjectLock: false,
+				QuotaBytes: 1 << 30, SizeBytes: 100, ObjectCount: 1, Versioning: true, ObjectLock: false, Encryption: client.BucketEncryptionSSES3,
 				PublicPrefixes: []string{"public/"}, State: client.BucketActive, CreatedAt: &created,
 			},
 			{
@@ -162,7 +162,8 @@ func TestLookup(t *testing.T) {
 			}
 			if m.ID.ValueString() != tt.wantID || m.Name.ValueString() != "uploads" ||
 				m.SizeBytes.ValueInt64() != 8192 || m.ObjectCount.ValueInt64() != 12 ||
-				!m.Versioning.ValueBool() || len(m.Tags.Elements()) != 1 || len(m.PublicPrefixes.Elements()) != 1 {
+				!m.Versioning.ValueBool() || m.Encryption.ValueString() != client.BucketEncryptionSSES3 ||
+				len(m.Tags.Elements()) != 1 || len(m.PublicPrefixes.Elements()) != 1 {
 				t.Fatalf("model = %+v", m)
 			}
 		})

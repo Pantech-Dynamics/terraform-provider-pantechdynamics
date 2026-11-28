@@ -61,8 +61,12 @@ func (f *fakeAPI) CreateBucket(_ context.Context, req client.CreateBucketRequest
 	}
 	created := time.Date(2026, 11, 20, 9, 0, 0, 123000000, time.UTC)
 	op := "op_1"
+	enc := req.Encryption
+	if enc == "" {
+		enc = client.BucketEncryptionNone
+	}
 	b := &client.Bucket{ID: "bkt_1", Name: req.Name, Region: region, Endpoint: "https://s3." + region + ".pantechdynamics.com",
-		QuotaBytes: req.QuotaBytes, Versioning: req.Versioning, ObjectLock: req.ObjectLock, PublicPrefixes: append([]string{}, req.PublicPrefixes...),
+		QuotaBytes: req.QuotaBytes, Versioning: req.Versioning, ObjectLock: req.ObjectLock, Encryption: enc, PublicPrefixes: append([]string{}, req.PublicPrefixes...),
 		State: "provisioning", CreatedAt: &created}
 	f.buckets[b.ID] = b
 	out := *b
@@ -102,6 +106,9 @@ func (f *fakeAPI) UpdateBucket(_ context.Context, id string, req client.UpdateBu
 	}
 	if req.Versioning != nil {
 		b.Versioning = *req.Versioning
+	}
+	if req.Encryption != nil {
+		b.Encryption = *req.Encryption
 	}
 	if req.PublicPrefixes != nil {
 		b.PublicPrefixes = *req.PublicPrefixes
@@ -272,6 +279,7 @@ func values(quota int64, versioning bool, prefixes tftypes.Value) map[string]tft
 	return map[string]tftypes.Value{
 		"id": UnknownStr(), "name": Str("uploads"), "region": UnknownStr(), "quota_bytes": Num(quota),
 		"versioning": tftypes.NewValue(tftypes.Bool, versioning), "object_lock": tftypes.NewValue(tftypes.Bool, false),
+		"encryption":      Str(client.BucketEncryptionNone),
 		"public_prefixes": prefixes, "force_destroy": tftypes.NewValue(tftypes.Bool, false),
 		"endpoint": UnknownStr(), "state": UnknownStr(), "created_at": UnknownStr(),
 	}
@@ -601,6 +609,34 @@ func TestNameValidator(t *testing.T) {
 	}
 }
 
+func TestUpdateEncryptionInPlace(t *testing.T) {
+	api := newFake()
+	s := testSchema(t)
+	vals := values(0, false, strSet())
+	vals["encryption"] = Str(client.BucketEncryptionSSES3)
+	st := create(t, api, vals).State
+	if api.lastCreate.Encryption != client.BucketEncryptionSSES3 {
+		t.Fatalf("create encryption = %q", api.lastCreate.Encryption)
+	}
+	if m := getModel(t, st); m.Encryption.ValueString() != client.BucketEncryptionSSES3 {
+		t.Fatalf("state encryption = %q", m.Encryption.ValueString())
+	}
+
+	uvals := values(0, false, strSet())
+	uvals["id"], uvals["region"], uvals["encryption"] = Str("bkt_1"), Str("af-abj"), Str(client.BucketEncryptionNone)
+	resp := &resource.UpdateResponse{State: st}
+	(&Resource{api: api}).Update(Ctx, resource.UpdateRequest{Plan: Plan(s, uvals), State: st}, resp)
+	if resp.Diagnostics.HasError() {
+		t.Fatal(resp.Diagnostics)
+	}
+	if api.lastUpdate == nil || api.lastUpdate.Encryption == nil || *api.lastUpdate.Encryption != client.BucketEncryptionNone {
+		t.Fatalf("sent update = %+v", api.lastUpdate)
+	}
+	if m := getModel(t, resp.State); m.Encryption.ValueString() != client.BucketEncryptionNone {
+		t.Fatalf("updated encryption = %q", m.Encryption.ValueString())
+	}
+}
+
 func TestReplaceAndInPlaceAttributes(t *testing.T) {
 	s := testSchema(t)
 	if a, ok := s.Attributes["name"].(schema.StringAttribute); !ok || len(a.PlanModifiers) == 0 {
@@ -611,5 +647,8 @@ func TestReplaceAndInPlaceAttributes(t *testing.T) {
 	}
 	if a, ok := s.Attributes["versioning"].(schema.BoolAttribute); !ok || len(a.PlanModifiers) != 0 {
 		t.Error("versioning must change in place")
+	}
+	if a, ok := s.Attributes["encryption"].(schema.StringAttribute); !ok || len(a.PlanModifiers) != 0 || len(a.Validators) == 0 {
+		t.Error("encryption must change in place and validate values")
 	}
 }
