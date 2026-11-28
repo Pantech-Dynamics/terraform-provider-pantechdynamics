@@ -7,12 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
@@ -39,9 +39,11 @@ type keyAPI interface {
 }
 
 var (
-	_ resource.Resource                = &Resource{}
-	_ resource.ResourceWithConfigure   = &Resource{}
-	_ resource.ResourceWithImportState = &Resource{}
+	_ resource.Resource                   = &Resource{}
+	_ resource.ResourceWithConfigure      = &Resource{}
+	_ resource.ResourceWithImportState    = &Resource{}
+	_ resource.ResourceWithValidateConfig = &Resource{}
+	_ resource.ResourceWithModifyPlan     = &Resource{}
 )
 
 // Resource manages one access key. Keys cannot change, so every argument
@@ -59,7 +61,10 @@ type model struct {
 	Name            types.String `tfsdk:"name"`
 	Region          types.String `tfsdk:"region"`
 	ReadOnly        types.Bool   `tfsdk:"read_only"`
+	Permissions     types.String `tfsdk:"permissions"`
 	Buckets         types.Set    `tfsdk:"buckets"`
+	Prefixes        types.Set    `tfsdk:"prefixes"`
+	ExpiresAt       types.String `tfsdk:"expires_at"`
 	AccessKeyID     types.String `tfsdk:"access_key_id"`
 	SecretAccessKey types.String `tfsdk:"secret_access_key"`
 	Endpoint        types.String `tfsdk:"endpoint"`
@@ -76,7 +81,7 @@ func (r *Resource) Schema(_ context.Context, _ resource.SchemaRequest, resp *res
 	replace := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	keep := []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
 	resp.Schema = schema.Schema{
-		Description: "An S3 access key for the organization's buckets (object storage, closed beta). Use access_key_id and secret_access_key with any S3 tool at endpoint. " +
+		Description: "An S3 access key for the organization's buckets (object storage, closed beta). Use access_key_id and secret_access_key with any S3-compatible tool at endpoint. " +
 			"The secret is returned only when the key is created, so it lives in Terraform state: keep state somewhere safe. Keys cannot change; every argument replaces the key.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -97,17 +102,35 @@ func (r *Resource) Schema(_ context.Context, _ resource.SchemaRequest, resp *res
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured(), stringplanmodifier.UseStateForUnknown()},
 			},
 			"read_only": schema.BoolAttribute{
-				Description:   "The key may read but not write or delete. Defaults to false. Changing it replaces the key.",
+				Description:   "Whether the key may only read and list. Kept for backward compatibility with permissions = \"read_only\"; cannot conflict with permissions. Defaults to false unless permissions = \"read_only\". Changing it replaces the key.",
 				Optional:      true,
 				Computed:      true,
-				Default:       booldefault.StaticBool(false),
-				PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplaceIfConfigured(), boolplanmodifier.UseStateForUnknown()},
+			},
+			"permissions": schema.StringAttribute{
+				Description:   "Access level for the key: \"read_write\" (default), \"read_only\" (read and list only), or \"write_only\" (upload only; cannot read, list or delete). Defaults to \"read_only\" when read_only = true, otherwise \"read_write\". Changing it replaces the key.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured(), stringplanmodifier.UseStateForUnknown()},
+				Validators:    []validator.String{resourcekit.OneOf(client.ObjectStoragePermReadWrite, client.ObjectStoragePermReadOnly, client.ObjectStoragePermWriteOnly)},
 			},
 			"buckets": schema.SetAttribute{
-				Description:   "Bucket names the key may use. Leave it out for every bucket in the organization. Changing it replaces the key.",
+				Description:   "Bucket names (not bkt_ ids) the key may use, at most 100. Leave it out for every bucket in the organization. Changing it replaces the key.",
 				Optional:      true,
 				ElementType:   types.StringType,
 				PlanModifiers: []planmodifier.Set{setplanmodifier.RequiresReplace()},
+			},
+			"prefixes": schema.SetAttribute{
+				Description:   "Object key prefixes the key may access, such as \"uploads/\". Leave it out for every object. At most 20 prefixes, each 1 to 512 characters, not starting with \"/\" and without \"*\" or \"?\". Changing it replaces the key.",
+				Optional:      true,
+				ElementType:   types.StringType,
+				PlanModifiers: []planmodifier.Set{setplanmodifier.RequiresReplace()},
+			},
+			"expires_at": schema.StringAttribute{
+				Description:   "When the key stops working, in RFC 3339 format such as \"2027-01-01T00:00:00Z\" (in the future, at most 10 years ahead). Leave it out for a key that does not expire. Changing it replaces the key.",
+				Optional:      true,
+				PlanModifiers: replace,
+				Validators:    []validator.String{rfc3339{}},
 			},
 			"access_key_id": schema.StringAttribute{
 				Description:   "The S3 access key id.",
@@ -145,6 +168,73 @@ func (r *Resource) Configure(_ context.Context, req resource.ConfigureRequest, r
 		return
 	}
 	r.api = api
+}
+
+// ValidateConfig checks that read_only and permissions do not contradict each
+// other when both are set.
+func (r *Resource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var readOnly types.Bool
+	var permissions types.String
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("read_only"), &readOnly)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("permissions"), &permissions)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if readOnly.IsNull() || readOnly.IsUnknown() || permissions.IsNull() || permissions.IsUnknown() {
+		return
+	}
+	if readOnly.ValueBool() && permissions.ValueString() != client.ObjectStoragePermReadOnly {
+		resp.Diagnostics.AddAttributeError(path.Root("read_only"), "Conflicting read_only and permissions",
+			fmt.Sprintf("read_only = true cannot be combined with permissions = %q. Use permissions = %q or remove read_only.",
+				permissions.ValueString(), permissions.ValueString()))
+	}
+	if !readOnly.ValueBool() && permissions.ValueString() == client.ObjectStoragePermReadOnly {
+		resp.Diagnostics.AddAttributeError(path.Root("read_only"), "Conflicting read_only and permissions",
+			"read_only = false cannot be combined with permissions = \"read_only\". Remove read_only or set permissions to \"read_write\" or \"write_only\".")
+	}
+}
+
+// ModifyPlan keeps read_only and permissions consistent at plan time and forces
+// replacement when the effective permission level changes.
+func (r *Resource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() {
+		return // destroy
+	}
+	var cfg, plan model
+	resp.Diagnostics.Append(req.Config.Get(ctx, &cfg)...)
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if cfg.Permissions.IsUnknown() || cfg.ReadOnly.IsUnknown() {
+		return
+	}
+
+	perms := client.ObjectStoragePermReadWrite
+	if !cfg.Permissions.IsNull() {
+		perms = cfg.Permissions.ValueString()
+	} else if !cfg.ReadOnly.IsNull() && cfg.ReadOnly.ValueBool() {
+		perms = client.ObjectStoragePermReadOnly
+	}
+	ro := perms == client.ObjectStoragePermReadOnly
+
+	plan.Permissions = types.StringValue(perms)
+	plan.ReadOnly = types.BoolValue(ro)
+	resp.Diagnostics.Append(resp.Plan.Set(ctx, plan)...)
+
+	if !req.State.Raw.IsNull() {
+		var state model
+		resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		if !state.Permissions.IsNull() && !state.Permissions.IsUnknown() && state.Permissions.ValueString() != perms {
+			resp.RequiresReplace.Append(path.Root("permissions"))
+		}
+		if !state.ReadOnly.IsNull() && !state.ReadOnly.IsUnknown() && state.ReadOnly.ValueBool() != ro {
+			resp.RequiresReplace.Append(path.Root("read_only"))
+		}
+	}
 }
 
 // Create issues the key and saves it, with its one-time secret, straight away.
@@ -239,10 +329,20 @@ func (r *Resource) find(ctx context.Context, id string) (*client.ObjectStorageKe
 }
 
 // toCreateRequest turns the plan into the create request. An unset buckets
-// set means every bucket.
+// set means every bucket; an unset prefixes set means every object.
 func toCreateRequest(ctx context.Context, plan model) (client.CreateObjectStorageKeyRequest, diag.Diagnostics) {
 	var diags diag.Diagnostics
-	req := client.CreateObjectStorageKeyRequest{Name: plan.Name.ValueString(), ReadOnly: plan.ReadOnly.ValueBool()}
+	perms := client.ObjectStoragePermReadWrite
+	if !plan.Permissions.IsNull() && !plan.Permissions.IsUnknown() && plan.Permissions.ValueString() != "" {
+		perms = plan.Permissions.ValueString()
+	} else if !plan.ReadOnly.IsNull() && !plan.ReadOnly.IsUnknown() && plan.ReadOnly.ValueBool() {
+		perms = client.ObjectStoragePermReadOnly
+	}
+	req := client.CreateObjectStorageKeyRequest{
+		Name:        plan.Name.ValueString(),
+		ReadOnly:    perms == client.ObjectStoragePermReadOnly,
+		Permissions: perms,
+	}
 	if !plan.Region.IsNull() && !plan.Region.IsUnknown() {
 		req.Region = plan.Region.ValueString()
 	}
@@ -250,26 +350,49 @@ func toCreateRequest(ctx context.Context, plan model) (client.CreateObjectStorag
 		diags.Append(plan.Buckets.ElementsAs(ctx, &req.Buckets, false)...)
 		slices.Sort(req.Buckets)
 	}
+	if !plan.Prefixes.IsNull() && !plan.Prefixes.IsUnknown() {
+		diags.Append(plan.Prefixes.ElementsAs(ctx, &req.Prefixes, false)...)
+		slices.Sort(req.Prefixes)
+	}
+	if !plan.ExpiresAt.IsNull() && !plan.ExpiresAt.IsUnknown() {
+		t, err := time.Parse(time.RFC3339, plan.ExpiresAt.ValueString())
+		if err != nil {
+			diags.AddAttributeError(path.Root("expires_at"), "Invalid expiry", err.Error())
+		} else {
+			s := t.UTC().Format(time.RFC3339)
+			req.ExpiresAt = &s
+		}
+	}
 	return req, diags
 }
 
 // fromAPIResponse builds the state from a key. The secret and endpoint are
 // set by the caller: only the create response carries them.
 func fromAPIResponse(ctx context.Context, prev model, k *client.ObjectStorageKey, diags *diag.Diagnostics) model {
+	perms := k.Permissions
+	if perms == "" {
+		perms = client.ObjectStoragePermReadWrite
+		if k.ReadOnly {
+			perms = client.ObjectStoragePermReadOnly
+		}
+	}
 	return model{
 		ID:          types.StringValue(k.ID),
 		Name:        types.StringValue(k.Name),
 		Region:      types.StringValue(k.Region),
-		ReadOnly:    types.BoolValue(k.ReadOnly),
-		Buckets:     stateBuckets(ctx, prev.Buckets, k.Buckets, diags),
+		ReadOnly:    types.BoolValue(perms == client.ObjectStoragePermReadOnly),
+		Permissions: types.StringValue(perms),
+		Buckets:     stateStringSet(ctx, prev.Buckets, k.Buckets, diags),
+		Prefixes:    stateStringSet(ctx, prev.Prefixes, k.Prefixes, diags),
+		ExpiresAt:   stateExpiry(prev.ExpiresAt, k.ExpiresAt),
 		AccessKeyID: types.StringValue(k.AccessKeyID),
 		CreatedAt:   resourcekit.Timestamp(k.CreatedAt),
 	}
 }
 
-// stateBuckets keeps the configured set (null or empty, for every bucket)
-// when it is the same as what the API reports.
-func stateBuckets(ctx context.Context, prev types.Set, reported []string, diags *diag.Diagnostics) types.Set {
+// stateStringSet keeps the configured set (null or empty) when it matches what
+// the API reports.
+func stateStringSet(ctx context.Context, prev types.Set, reported []string, diags *diag.Diagnostics) types.Set {
 	if !prev.IsUnknown() {
 		var configured []string
 		if !prev.IsNull() {
@@ -285,6 +408,24 @@ func stateBuckets(ctx context.Context, prev types.Set, reported []string, diags 
 	set, d := types.SetValueFrom(ctx, types.StringType, reported)
 	diags.Append(d...)
 	return set
+}
+
+// stateExpiry keeps the configured expiry spelling when it represents the same
+// instant as the API response.
+func stateExpiry(prev types.String, reported *string) types.String {
+	if reported == nil || *reported == "" {
+		return types.StringNull()
+	}
+	repTime, repErr := time.Parse(time.RFC3339, *reported)
+	if !prev.IsNull() && !prev.IsUnknown() {
+		if prevTime, err := time.Parse(time.RFC3339, prev.ValueString()); err == nil && repErr == nil && prevTime.Equal(repTime) {
+			return prev
+		}
+	}
+	if repErr == nil {
+		return types.StringValue(repTime.UTC().Format(time.RFC3339))
+	}
+	return types.StringValue(*reported)
 }
 
 func sameSet(a, b []string) bool {
@@ -311,7 +452,7 @@ func nullIfUnknown(s types.String) types.String {
 // attributeFor maps the fields a 422 can name to schema attributes.
 func attributeFor(field string) (path.Path, bool) {
 	switch field {
-	case "name", "region", "read_only", "buckets":
+	case "name", "region", "read_only", "permissions", "buckets", "prefixes", "expires_at":
 		return path.Root(field), true
 	}
 	return path.Path{}, false
@@ -327,4 +468,23 @@ var hints = map[string]string{
 	"FORBIDDEN":                        "The API key's role may not manage object storage keys. Use a key created by an owner or admin.",
 	"INSUFFICIENT_SCOPE":               "Managing object storage keys needs an API key with the write scope.",
 	"INSUFFICIENT_DELETE_SCOPE":        "Revoking an object storage key needs an API key with the delete scope.",
+}
+
+// rfc3339 validates an RFC 3339 timestamp string.
+type rfc3339 struct{}
+
+func (rfc3339) Description(context.Context) string {
+	return "must be an RFC 3339 timestamp such as 2027-01-01T00:00:00Z"
+}
+
+func (v rfc3339) MarkdownDescription(ctx context.Context) string { return v.Description(ctx) }
+
+func (rfc3339) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	if _, err := time.Parse(time.RFC3339, req.ConfigValue.ValueString()); err != nil {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid expiry",
+			fmt.Sprintf("Expected an RFC 3339 timestamp such as \"2027-01-01T00:00:00Z\", got %q.", req.ConfigValue.ValueString()))
+	}
 }

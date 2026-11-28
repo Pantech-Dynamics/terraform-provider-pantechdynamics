@@ -39,6 +39,7 @@ output "uploads_size_bytes" {
 ### Read-Only
 
 - `created_at` (String) When the bucket was created, in RFC 3339 UTC, to the second.
+- `encryption` (String) Default server-side encryption applied to newly written objects: "none" or "sse_s3".
 - `endpoint` (String) The S3 endpoint URL for this bucket's region.
 - `object_count` (Number) Live number of objects stored in the bucket.
 - `object_lock` (Boolean) Whether object lock is enabled on the bucket.

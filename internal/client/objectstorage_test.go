@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-const bucketJSON = `{"id":"bkt_1","name":"uploads","region":"af-abj","endpoint":"https://s3.af-abj.pantechdynamics.com","quota_bytes":0,"size_bytes":4096,"object_count":12,"versioning":false,"object_lock":false,"public_prefixes":[],"state":"active","created_at":"2026-11-20T09:00:00Z"}`
+const bucketJSON = `{"id":"bkt_1","name":"uploads","region":"af-abj","endpoint":"https://s3.af-abj.pantechdynamics.com","quota_bytes":0,"size_bytes":4096,"object_count":12,"versioning":false,"object_lock":false,"encryption":"sse_s3","public_prefixes":[],"state":"active","created_at":"2026-11-20T09:00:00Z"}`
 
 func TestGetBucket(t *testing.T) {
 	tests := []struct {
@@ -120,8 +120,8 @@ func TestObjectStorageStatusAndBucketRules(t *testing.T) {
 
 	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
-		case "GET /v1/object-storage/status":
-			_, _ = w.Write([]byte(`{"enabled":true,"endpoint":"https://s3.af-abj.pantechdynamics.com","beta":true,"direct_upload_enabled":true,"limits":{"max_buckets":20,"max_storage_bytes":1099511627776,"max_objects":100000}}`))
+		case "GET /v1/object-storage":
+			_, _ = w.Write([]byte(`{"enabled":true,"endpoint":"https://s3.af-abj.pantechdynamics.com","beta":true,"direct_upload_enabled":true,"block_public_access":true,"limits":{"max_buckets":20,"max_storage_bytes":1099511627776,"max_objects":100000}}`))
 		case "GET /v1/buckets/bkt_1/stats":
 			_, _ = w.Write([]byte(`{"size_bytes":8192,"object_count":4}`))
 		case "GET /v1/buckets/bkt_1/cors":
@@ -163,7 +163,7 @@ func TestObjectStorageStatusAndBucketRules(t *testing.T) {
 	})
 
 	st, err := c.GetObjectStorageStatus(ctx)
-	if err != nil || !st.Enabled || !st.DirectUploadEnabled || st.Limits == nil || st.Limits.MaxBuckets != 20 {
+	if err != nil || !st.Enabled || !st.DirectUploadEnabled || st.BlockPublicAccess == nil || !*st.BlockPublicAccess || st.Limits == nil || st.Limits.MaxBuckets != 20 {
 		t.Fatalf("status = %+v, err = %v", st, err)
 	}
 
@@ -206,5 +206,170 @@ func TestObjectStorageStatusAndBucketRules(t *testing.T) {
 	putOL, err := c.PutBucketObjectLock(ctx, "bkt_1", BucketObjectLock{Enabled: true, Mode: ObjectLockModeCompliance, Years: 1})
 	if err != nil || !putOL.Enabled || putOL.Mode != ObjectLockModeCompliance || putOL.Years != 1 {
 		t.Fatalf("putOL = %+v, err = %v", putOL, err)
+	}
+}
+
+func TestObjectStorageSettingsAndEncryption(t *testing.T) {
+	ctx := context.Background()
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var got map[string]any
+		if len(body) > 0 {
+			_ = json.Unmarshal(body, &got)
+		}
+		switch r.Method + " " + r.URL.Path {
+		case "PATCH /v1/object-storage/settings":
+			if r.Header.Get("Idempotency-Key") == "" || got["block_public_access"] != true {
+				t.Errorf("settings PATCH got %s", body)
+			}
+			_, _ = w.Write([]byte(`{"block_public_access":true}`))
+		case "PATCH /v1/buckets/bkt_1":
+			if got["encryption"] != BucketEncryptionSSES3 {
+				t.Errorf("bucket PATCH got %s", body)
+			}
+			_, _ = w.Write([]byte(bucketJSON))
+		case "POST /v1/object-storage/keys":
+			if got["permissions"] != ObjectStoragePermWriteOnly || got["expires_at"] != "2027-01-01T00:00:00Z" {
+				t.Errorf("key POST got %s", body)
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":"osk_2","name":"uploader","region":"af-abj","access_key_id":"AK2","read_only":false,"permissions":"write_only","buckets":["uploads"],"prefixes":["incoming/"],"expires_at":"2027-01-01T00:00:00Z","created_at":"2026-11-28T09:00:00Z","secret_access_key":"sec","endpoint":"https://s3.af-abj.pantechdynamics.com"}`))
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+
+	settings, err := c.UpdateObjectStorageSettings(ctx, true)
+	if err != nil || !settings.BlockPublicAccess {
+		t.Fatalf("settings = %+v, err = %v", settings, err)
+	}
+	enc := BucketEncryptionSSES3
+	b, err := c.UpdateBucket(ctx, "bkt_1", UpdateBucketRequest{Encryption: &enc})
+	if err != nil || b.Encryption != BucketEncryptionSSES3 {
+		t.Fatalf("bucket = %+v, err = %v", b, err)
+	}
+	exp := "2027-01-01T00:00:00Z"
+	k, err := c.CreateObjectStorageKey(ctx, CreateObjectStorageKeyRequest{
+		Name:        "uploader",
+		Permissions: ObjectStoragePermWriteOnly,
+		Buckets:     []string{"uploads"},
+		Prefixes:    []string{"incoming/"},
+		ExpiresAt:   &exp,
+	})
+	if err != nil || k.Permissions != ObjectStoragePermWriteOnly || len(k.Prefixes) != 1 || k.ExpiresAt == nil || *k.ExpiresAt != exp {
+		t.Fatalf("key = %+v, err = %v", k, err)
+	}
+}
+
+func TestBucketSharesNotificationsAndDomains(t *testing.T) {
+	ctx := context.Background()
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/buckets/shared":
+			_, _ = w.Write([]byte(`{"data":[{"share_id":"bsh_1","bucket_id":"bkt_9","bucket_name":"partner","region":"af-abj","endpoint":"https://s3.af-abj.pantechdynamics.com","owner_organization_id":"org_owner","permissions":"read_only","prefixes":["reports/"],"expires_at":"2027-06-01T00:00:00Z","created_at":"2026-11-28T10:00:00Z","s3_bucket_ref":"org_owner:partner"}]}`))
+		case "POST /v1/buckets/bkt_1/shares":
+			if r.Header.Get("Idempotency-Key") == "" {
+				t.Error("missing Idempotency-Key on POST shares")
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":"bsh_1","bucket_id":"bkt_1","owner_organization_id":"org_a","grantee_organization_id":"org_b","permissions":"read_only","prefixes":["exports/"],"expires_at":"2027-06-01T00:00:00Z","revoked_at":null,"created_at":"2026-11-28T10:00:00Z","updated_at":"2026-11-28T10:00:00Z"}`))
+		case "GET /v1/buckets/bkt_1/shares":
+			_, _ = w.Write([]byte(`{"data":[{"id":"bsh_1","bucket_id":"bkt_1","owner_organization_id":"org_a","grantee_organization_id":"org_b","permissions":"read_only","prefixes":["exports/"],"expires_at":null,"revoked_at":null,"created_at":"2026-11-28T10:00:00Z","updated_at":"2026-11-28T10:00:00Z"}]}`))
+		case "DELETE /v1/buckets/bkt_1/shares/bsh_1":
+			w.WriteHeader(http.StatusNoContent)
+		case "DELETE /v1/buckets/bkt_1/shares/bsh_missing":
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"status":404,"code":"BUCKET_SHARE_NOT_FOUND"}`))
+		case "POST /v1/buckets/bkt_1/notifications":
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":"bnt_1","bucket_id":"bkt_1","name":"uploads-hook","events":["object.created"],"prefix":"uploads/","suffix":".jpg","target_type":"webhook","target_id":"whk_1","enabled":true,"created_at":"2026-11-28T10:00:00Z","updated_at":"2026-11-28T10:00:00Z"}`))
+		case "GET /v1/buckets/bkt_1/notifications":
+			_, _ = w.Write([]byte(`{"data":[{"id":"bnt_1","bucket_id":"bkt_1","name":"uploads-hook","events":["object.created"],"prefix":"uploads/","suffix":".jpg","target_type":"webhook","target_id":"whk_1","enabled":true,"created_at":"2026-11-28T10:00:00Z","updated_at":"2026-11-28T10:00:00Z"}]}`))
+		case "PATCH /v1/buckets/bkt_1/notifications/bnt_1":
+			_, _ = w.Write([]byte(`{"id":"bnt_1","bucket_id":"bkt_1","name":"uploads-hook","events":["object.created","object.removed"],"prefix":"","suffix":".png","target_type":"webhook","target_id":"whk_1","enabled":false,"created_at":"2026-11-28T10:00:00Z","updated_at":"2026-11-28T10:05:00Z"}`))
+		case "DELETE /v1/buckets/bkt_1/notifications/bnt_missing":
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"status":404,"code":"BUCKET_NOTIFICATION_NOT_FOUND"}`))
+		case "POST /v1/buckets/bkt_1/domains":
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":"bdom_1","bucket_id":"bkt_1","hostname":"cdn.example.com","certificate_id":"cert_1","index_document":"index.html","error_document":"404.html","spa_mode":true,"cache_ttl_seconds":3600,"status":"active","created_at":"2026-11-28T10:00:00Z","updated_at":"2026-11-28T10:00:00Z"}`))
+		case "GET /v1/buckets/bkt_1/domains":
+			_, _ = w.Write([]byte(`{"data":[{"id":"bdom_1","bucket_id":"bkt_1","hostname":"cdn.example.com","certificate_id":"cert_1","index_document":"index.html","error_document":"404.html","spa_mode":true,"cache_ttl_seconds":3600,"status":"active","created_at":"2026-11-28T10:00:00Z","updated_at":"2026-11-28T10:00:00Z"}]}`))
+		case "PATCH /v1/buckets/bkt_1/domains/bdom_1":
+			_, _ = w.Write([]byte(`{"id":"bdom_1","bucket_id":"bkt_1","hostname":"cdn.example.com","certificate_id":"cert_2","index_document":"home.html","error_document":"","spa_mode":false,"cache_ttl_seconds":60,"status":"active","created_at":"2026-11-28T10:00:00Z","updated_at":"2026-11-28T10:05:00Z"}`))
+		case "DELETE /v1/buckets/bkt_1/domains/bdom_missing":
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"status":404,"code":"BUCKET_DOMAIN_NOT_FOUND"}`))
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+
+	shared, err := c.ListSharedBuckets(ctx)
+	if err != nil || len(shared) != 1 || shared[0].BucketName != "partner" || shared[0].S3BucketRef != "org_owner:partner" {
+		t.Fatalf("shared = %+v, err = %v", shared, err)
+	}
+
+	exp := "2027-06-01T00:00:00Z"
+	sh, err := c.CreateBucketShare(ctx, "bkt_1", CreateBucketShareRequest{
+		GranteeOrganizationID: "org_b",
+		Permissions:           ObjectStoragePermReadOnly,
+		Prefixes:              []string{"exports/"},
+		ExpiresAt:             &exp,
+	})
+	if err != nil || sh.ID != "bsh_1" || sh.OwnerOrganizationID != "org_a" {
+		t.Fatalf("share = %+v, err = %v", sh, err)
+	}
+	if shares, err := c.ListBucketShares(ctx, "bkt_1"); err != nil || len(shares) != 1 {
+		t.Fatalf("shares = %+v, err = %v", shares, err)
+	}
+	if err := c.RevokeBucketShare(ctx, "bkt_1", "bsh_1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.RevokeBucketShare(ctx, "bkt_1", "bsh_missing"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("want ErrNotFound, got %v", err)
+	}
+
+	enabled := true
+	nt, err := c.CreateBucketNotification(ctx, "bkt_1", CreateBucketNotificationRequest{
+		Name: "uploads-hook", Events: []string{BucketNotificationEventCreated},
+		Prefix: "uploads/", Suffix: ".jpg", TargetType: BucketNotificationTargetWebhook, TargetID: "whk_1", Enabled: &enabled,
+	})
+	if err != nil || nt.ID != "bnt_1" {
+		t.Fatalf("notification = %+v, err = %v", nt, err)
+	}
+	if nts, err := c.ListBucketNotifications(ctx, "bkt_1"); err != nil || len(nts) != 1 {
+		t.Fatalf("notifications = %+v, err = %v", nts, err)
+	}
+	disabled := false
+	updatedNT, err := c.UpdateBucketNotification(ctx, "bkt_1", "bnt_1", UpdateBucketNotificationRequest{Enabled: &disabled})
+	if err != nil || updatedNT.Enabled {
+		t.Fatalf("updated notification = %+v, err = %v", updatedNT, err)
+	}
+	if err := c.DeleteBucketNotification(ctx, "bkt_1", "bnt_missing"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("want ErrNotFound, got %v", err)
+	}
+
+	idx := "index.html"
+	ttl := int64(3600)
+	dom, err := c.CreateBucketDomain(ctx, "bkt_1", CreateBucketDomainRequest{
+		Hostname: "cdn.example.com", CertificateID: "cert_1", IndexDocument: &idx,
+		ErrorDocument: "404.html", SPAMode: true, CacheTTLSeconds: &ttl,
+	})
+	if err != nil || dom.ID != "bdom_1" || dom.CacheTTLSeconds != 3600 {
+		t.Fatalf("domain = %+v, err = %v", dom, err)
+	}
+	if doms, err := c.ListBucketDomains(ctx, "bkt_1"); err != nil || len(doms) != 1 {
+		t.Fatalf("domains = %+v, err = %v", doms, err)
+	}
+	cert2 := "cert_2"
+	updatedDom, err := c.UpdateBucketDomain(ctx, "bkt_1", "bdom_1", UpdateBucketDomainRequest{CertificateID: &cert2})
+	if err != nil || updatedDom.CertificateID != "cert_2" {
+		t.Fatalf("updated domain = %+v, err = %v", updatedDom, err)
+	}
+	if err := c.DeleteBucketDomain(ctx, "bkt_1", "bdom_missing"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("want ErrNotFound, got %v", err)
 	}
 }

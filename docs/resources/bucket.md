@@ -14,12 +14,14 @@ An S3-compatible object storage bucket. Object storage is in closed beta: an org
 
 ```terraform
 # A bucket for application uploads, limited to 100 GiB, keeping earlier
-# versions of objects, with one prefix anyone may read. Storage is billed per
-# GiB stored, measured hourly. Object storage is in closed beta.
+# versions of objects, encrypting new objects at rest, with one prefix anyone
+# may read. Storage is billed per GiB stored, measured hourly. Object storage
+# is in closed beta.
 resource "pantechdynamics_bucket" "uploads" {
   name            = "acme-app-uploads"
   quota_bytes     = 100 * 1024 * 1024 * 1024
   versioning      = true
+  encryption      = "sse_s3"
   public_prefixes = ["public/"]
 
   # Destroying a bucket that holds objects fails unless this is true, which
@@ -43,6 +45,7 @@ output "uploads_endpoint" {
 
 - `cors_rules` (Attributes List) Cross-origin resource sharing (CORS) rules on the bucket. Leave it out for no CORS rules. Changes in place. (see [below for nested schema](#nestedatt--cors_rules))
 - `default_object_lock` (Attributes) Default object-lock retention applied to new objects. Requires object_lock = true. Leave it out for no default retention. Changes in place. (see [below for nested schema](#nestedatt--default_object_lock))
+- `encryption` (String) Default server-side encryption applied to newly written objects: "none" (the default) or "sse_s3". Changes in place.
 - `force_destroy` (Boolean) When true, destroying the bucket deletes every object in it. When false (the default) a bucket that holds objects cannot be destroyed. Terraform only; not sent to the API until destroy.
 - `lifecycle_rules` (Attributes List) Automatic expiration and multipart cleanup rules on the bucket. Leave it out for no lifecycle rules. Changes in place. (see [below for nested schema](#nestedatt--lifecycle_rules))
 - `object_lock` (Boolean) Allow retention on objects. Defaults to false. It cannot be turned off, so changing it replaces the bucket.

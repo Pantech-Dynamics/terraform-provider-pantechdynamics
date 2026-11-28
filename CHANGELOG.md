@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## 0.10.0 (2026-11-28)
+
+FEATURES:
+
+- `pantechdynamics_bucket`: new optional `encryption` attribute (`"none"` default or `"sse_s3"`), validated at plan time and changeable in place, to enable default server-side encryption for newly written objects. The `pantechdynamics_bucket` data source exposes `encryption` as well.
+- `pantechdynamics_object_storage_key`: new `permissions` (`"read_write"`, `"read_only"`, or `"write_only"`, backward-compatible with `read_only`), `prefixes` (restrict access to specific object key prefixes), and `expires_at` (RFC 3339 automatic expiration timestamp). All three replace the key when changed. Clarified that `buckets` accepts bucket names rather than `bkt_` ids.
+- **New resource:** `pantechdynamics_object_storage_settings`, managing organization-wide `block_public_access` in place (`PATCH /object-storage/settings`). Destroying the resource removes it from state and leaves the setting as configured, with a warning. Supports import.
+- **New resource:** `pantechdynamics_bucket_share`, granting another Pantech Dynamics organization `read_only`, `write_only`, or `read_write` access to a bucket or specific key `prefixes`, with an optional `expires_at`. Changing any argument replaces the share; destroy revokes it. Import as `<bucket_id>/<share_id>`.
+- **New data source:** `pantechdynamics_shared_buckets`, listing buckets shared with your organization along with `share_id`, `bucket_id`, `bucket_name`, `owner_organization_id`, `region`, `endpoint`, `permissions`, `prefixes`, `expires_at`, `created_at`, and `s3_bucket_ref`.
+- **New resource:** `pantechdynamics_bucket_notification`, subscribing a `webhook` or `function` to `object.created` and/or `object.removed` events with optional `prefix` and `suffix` filters and an `enabled` toggle. `events`, `prefix`, `suffix`, and `enabled` change in place; `bucket_id`, `name`, `target_type`, and `target_id` replace it. Import as `<bucket_id>/<notification_id>`.
+- **New resource:** `pantechdynamics_bucket_domain`, attaching a custom `hostname` and Certificate Manager `certificate_id` with static website settings (`index_document`, `error_document`, `spa_mode`, `cache_ttl_seconds`) to a bucket. `certificate_id`, `index_document`, `error_document`, `spa_mode`, and `cache_ttl_seconds` change in place; `bucket_id` and `hostname` replace it. Import as `<bucket_id>/<domain_id>`.
+
+BUG FIXES:
+
+- Object storage status lookup now calls `GET /object-storage` matching the public API route.
+
 ## 0.9.0 (2026-11-25)
 
 FEATURES:

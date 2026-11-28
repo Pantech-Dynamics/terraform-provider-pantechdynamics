@@ -1,19 +1,22 @@
-# An access key for the application, limited to one bucket. Its secret is
-# shown only when the key is created, so it is kept in Terraform state: treat
-# the state as a secret. Keys cannot change: changing any argument issues a
-# new key.
+# An access key for the application, limited to one bucket and one prefix, with
+# an expiry date. Its secret is shown only when the key is created, so it is
+# kept in Terraform state: treat the state as a secret. Keys cannot change:
+# changing any argument issues a new key.
 resource "pantechdynamics_object_storage_key" "app" {
-  name    = "app"
-  buckets = [pantechdynamics_bucket.uploads.name]
+  name        = "app-uploads"
+  permissions = "write_only"
+  buckets     = [pantechdynamics_bucket.uploads.name]
+  prefixes    = ["incoming/"]
+  expires_at  = "2027-01-01T00:00:00Z"
 }
 
 # A read-only key for every bucket in the organization.
 resource "pantechdynamics_object_storage_key" "reader" {
-  name      = "backup-reader"
-  read_only = true
+  name        = "backup-reader"
+  permissions = "read_only"
 }
 
-# AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY for any S3 tool, at endpoint.
+# Credentials to configure S3-compatible clients targeting endpoint.
 output "app_access_key_id" {
   value = pantechdynamics_object_storage_key.app.access_key_id
 }

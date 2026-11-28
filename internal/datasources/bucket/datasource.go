@@ -51,6 +51,7 @@ type model struct {
 	ObjectCount    types.Int64  `tfsdk:"object_count"`
 	Versioning     types.Bool   `tfsdk:"versioning"`
 	ObjectLock     types.Bool   `tfsdk:"object_lock"`
+	Encryption     types.String `tfsdk:"encryption"`
 	PublicPrefixes types.List   `tfsdk:"public_prefixes"`
 	Tags           types.Map    `tfsdk:"tags"`
 	CreatedAt      types.String `tfsdk:"created_at"`
@@ -106,6 +107,10 @@ func (d *DataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp 
 			},
 			"object_lock": schema.BoolAttribute{
 				Description: "Whether object lock is enabled on the bucket.",
+				Computed:    true,
+			},
+			"encryption": schema.StringAttribute{
+				Description: "Default server-side encryption applied to newly written objects: \"none\" or \"sse_s3\".",
 				Computed:    true,
 			},
 			"public_prefixes": schema.ListAttribute{
@@ -201,6 +206,10 @@ func (d *DataSource) Read(ctx context.Context, req datasource.ReadRequest, resp 
 		return
 	}
 
+	enc := b.Encryption
+	if enc == "" {
+		enc = client.BucketEncryptionNone
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, model{
 		ID:             types.StringValue(b.ID),
 		Name:           types.StringValue(b.Name),
@@ -212,6 +221,7 @@ func (d *DataSource) Read(ctx context.Context, req datasource.ReadRequest, resp 
 		ObjectCount:    types.Int64Value(objectCount),
 		Versioning:     types.BoolValue(b.Versioning),
 		ObjectLock:     types.BoolValue(b.ObjectLock),
+		Encryption:     types.StringValue(enc),
 		PublicPrefixes: prefixList,
 		Tags:           tagsVal,
 		CreatedAt:      resourcekit.Timestamp(b.CreatedAt),
