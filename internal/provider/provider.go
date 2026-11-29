@@ -44,6 +44,9 @@ import (
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/domain"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/dynamicip"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/firewallrule"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/function"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/functionkey"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/functionschedule"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/instance"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/kubernetesaddon"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/kubernetescluster"
@@ -262,6 +265,9 @@ func (p *PantechDynamicsProvider) Resources(_ context.Context) []func() resource
 		team.NewMembership,
 		volume.New,
 		webhook.New,
+		function.New,
+		functionkey.New,
+		functionschedule.New,
 	}
 }
 

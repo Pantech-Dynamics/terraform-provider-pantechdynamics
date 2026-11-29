@@ -1,0 +1,1 @@
+terraform import pantechdynamics_function_schedule.weekday_report fn_0123456789abcdef/fns_0123456789abcdef
