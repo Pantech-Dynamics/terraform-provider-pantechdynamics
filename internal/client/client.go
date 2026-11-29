@@ -96,6 +96,10 @@ type requestSpec struct {
 	// ifMatch is sent as the If-Match header when set, so the backend refuses
 	// the change (412 VERSION_CONFLICT) if the object moved on since it was read.
 	ifMatch string
+
+	// contentType replaces the JSON content type, for a body built by the
+	// caller (a multipart upload); the body is sent as given.
+	contentType string
 }
 
 // callOption customises a single API call.
@@ -105,6 +109,14 @@ type callOption func(*requestSpec)
 // Use it only for endpoints verified to replay on the same Idempotency-Key.
 func replaySafe() callOption {
 	return func(s *requestSpec) { s.replaySafe = true }
+}
+
+// rawBody sends body as it is, typed contentType, instead of JSON.
+func rawBody(body []byte, contentType string) callOption {
+	return func(s *requestSpec) {
+		s.body = body
+		s.contentType = contentType
+	}
 }
 
 // ifMatch sends If-Match with the object's version, for optimistic locking.
@@ -207,7 +219,10 @@ func (c *Client) buildRequest(ctx context.Context, spec requestSpec) (*http.Requ
 	req.Header.Set("Authorization", "Bearer "+c.apiKey)
 	req.Header.Set("User-Agent", c.userAgent)
 	req.Header.Set("Accept", "application/json")
-	if spec.body != nil {
+	switch {
+	case spec.contentType != "":
+		req.Header.Set("Content-Type", spec.contentType)
+	case spec.body != nil:
 		req.Header.Set("Content-Type", "application/json")
 	}
 	if spec.idempotencyKey != "" {

@@ -68,6 +68,10 @@ var notFoundCodes = map[string]bool{
 	CodeBucketDomainNotFound:       true,
 	CodeAddressRotationNotFound:    true,
 	CodeCloudConnectionNotFound:    true,
+	CodeFunctionNotFound:           true,
+	"FUNCTION_KEY_NOT_FOUND":       true,
+	"FUNCTION_SCHEDULE_NOT_FOUND":  true,
+	"FUNCTION_VERSION_NOT_FOUND":   true,
 }
 
 // FieldError is one entry of a 422 validation failure.

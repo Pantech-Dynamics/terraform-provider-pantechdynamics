@@ -1,0 +1,1 @@
+terraform import pantechdynamics_function_key.ci fn_0123456789abcdef/fnk_0123456789abcdef

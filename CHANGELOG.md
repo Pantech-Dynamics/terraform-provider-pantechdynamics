@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.11.0 (2026-11-29)
+
+FEATURES:
+
+- **New resource:** `pantechdynamics_function`, a serverless function and the code it serves.
+  - Code is one inline file (`source_code` + `source_filename`), or a zip of a folder (`source_zip` + `source_zip_hash`) whose `package.json`, `requirements.txt`, `go.mod`, `Gemfile` or `composer.json` is installed when it builds.
+  - Runtimes: `nodejs22`, `nodejs24`, `python3.12`, `python3.13`, `python3.14`, `bun1.3`, `go1.25`, `ruby3.3` and `php8.4`.
+  - Changing the code, `runtime`, `handler`, `memory_mib`, `timeout_seconds`, `environment` or `secret_environment` builds a new version and waits until it serves. A failed build is an error carrying the build's message, and the version that was serving keeps serving.
+  - `auth` and `max_concurrency` change in place; `name` and `zone_id` replace the function.
+  - Read follows the serving version, so runtime, handler, settings and plain variables changed outside Terraform show as drift. Secret values stay in state only.
+  - Supports `timeouts` and import.
+- **New resource:** `pantechdynamics_function_key`, a key callers send to a function whose `auth` is `key`. The key is kept in state as sensitive; destroying the resource revokes it. Import as `<function_id>/<key_id>`.
+- **New resource:** `pantechdynamics_function_schedule`, which calls a function on a cron or `rate(...)` timetable in a time zone, with optional JSON `input`. `enabled = false` pauses it. Import as `<function_id>/<schedule_id>`.
+
 ## 0.10.0 (2026-11-28)
 
 FEATURES:

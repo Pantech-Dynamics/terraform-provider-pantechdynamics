@@ -1,0 +1,1 @@
+terraform import pantechdynamics_function.hello fn_0123456789abcdef
