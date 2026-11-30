@@ -37,6 +37,7 @@ type model struct {
 	SourceZipHash  types.String `tfsdk:"source_zip_hash"`
 
 	URL           types.String   `tfsdk:"url"`
+	DefaultURL    types.String   `tfsdk:"default_url"`
 	ActiveVersion types.Int64    `tfsdk:"active_version"`
 	CodeSHA256    types.String   `tfsdk:"code_sha256"`
 	CreatedAt     types.String   `tfsdk:"created_at"`
@@ -149,6 +150,7 @@ func withFunction(m model, f *client.Function) model {
 	m.Auth = types.StringValue(f.Auth)
 	m.MaxConcurrency = types.Int64Value(f.MaxConcurrency)
 	m.URL = types.StringValue(f.URL)
+	m.DefaultURL = types.StringValue(f.DefaultURL)
 	m.ActiveVersion = types.Int64Value(f.ActiveVersion)
 	m.CreatedAt = resourcekit.Timestamp(f.CreatedAt)
 	return m
