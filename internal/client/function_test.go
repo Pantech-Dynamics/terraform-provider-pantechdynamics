@@ -163,3 +163,41 @@ func TestFunctionScheduleLookupAndKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestFunctionSecrets(t *testing.T) {
+	list := `{"data":[{"name":"STRIPE_KEY","digest":"ab","updated_at":"2026-11-30T09:00:00Z"}]}`
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPut && r.URL.Path == "/v1/function-secrets":
+			body, _ := io.ReadAll(r.Body)
+			if string(body) != `{"secrets":[{"name":"STRIPE_KEY","value":"sk_live"}]}` || r.Header.Get("Idempotency-Key") == "" {
+				t.Errorf("set body = %s", body)
+			}
+			_, _ = w.Write([]byte(list))
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/function-secrets":
+			_, _ = w.Write([]byte(list))
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1/function-secrets/STRIPE_KEY":
+			w.WriteHeader(204)
+		default:
+			w.WriteHeader(404)
+			_, _ = w.Write([]byte(`{"status":404,"code":"FUNCTION_SECRET_NOT_FOUND"}`))
+		}
+	})
+	ctx := context.Background()
+	s, err := c.SetFunctionSecret(ctx, "STRIPE_KEY", "sk_live")
+	if err != nil || s.Digest != "ab" || s.UpdatedAt == nil {
+		t.Fatalf("set = %+v %v", s, err)
+	}
+	if got, err := c.GetFunctionSecret(ctx, "STRIPE_KEY"); err != nil || got.Name != "STRIPE_KEY" {
+		t.Fatalf("get = %+v %v", got, err)
+	}
+	if _, err := c.GetFunctionSecret(ctx, "OTHER"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing secret: %v", err)
+	}
+	if err := c.DeleteFunctionSecret(ctx, "STRIPE_KEY"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.DeleteFunctionSecret(ctx, "OTHER"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("delete missing: %v", err)
+	}
+}

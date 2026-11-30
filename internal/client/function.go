@@ -49,6 +49,7 @@ type Function struct {
 	Name           string     `json:"name"`
 	ZoneID         string     `json:"zone_id"`
 	URL            string     `json:"url"`
+	DefaultURL     string     `json:"default_url"`
 	Auth           string     `json:"auth"`
 	MaxConcurrency int64      `json:"max_concurrency"`
 	LatestVersion  int64      `json:"latest_version"`
@@ -364,6 +365,64 @@ func (c *Client) ListFunctionKeys(ctx context.Context, functionID string) ([]Fun
 func (c *Client) RevokeFunctionKey(ctx context.Context, functionID, keyID string) error {
 	if err := c.do(ctx, http.MethodDelete, functionPath(functionID)+"/keys/"+url.PathEscape(keyID), nil, nil, replaySafe()); err != nil {
 		return fmt.Errorf("revoking key %s of function %s: %w", keyID, functionID, err)
+	}
+	return nil
+}
+
+// FunctionSecret is a secret every function of the organization gets as an
+// environment variable. The API never returns its value: Digest is the
+// value's SHA-256 in hex, which changes when the value does.
+type FunctionSecret struct {
+	Name      string     `json:"name"`
+	Digest    string     `json:"digest"`
+	UpdatedAt *time.Time `json:"updated_at"`
+}
+
+// SetFunctionSecret adds or replaces one secret and returns it. Functions get
+// the value within about a minute, without a deploy.
+func (c *Client) SetFunctionSecret(ctx context.Context, name, value string) (*FunctionSecret, error) {
+	type secretValue struct {
+		Name  string `json:"name"`
+		Value string `json:"value"`
+	}
+	body := struct {
+		Secrets []secretValue `json:"secrets"`
+	}{[]secretValue{{name, value}}}
+	var out struct {
+		Data []FunctionSecret `json:"data"`
+	}
+	// Setting the same value again changes nothing, so a retry is safe.
+	if err := c.do(ctx, http.MethodPut, "/function-secrets", body, &out, replaySafe()); err != nil {
+		return nil, fmt.Errorf("setting function secret %s: %w", name, err)
+	}
+	for i := range out.Data {
+		if out.Data[i].Name == name {
+			return &out.Data[i], nil
+		}
+	}
+	return nil, fmt.Errorf("setting function secret %s: the API's answer does not list it", name)
+}
+
+// GetFunctionSecret returns one secret, or ErrNotFound. The API has no
+// single-secret read, so it lists the secrets and matches.
+func (c *Client) GetFunctionSecret(ctx context.Context, name string) (*FunctionSecret, error) {
+	all, err := listAll[FunctionSecret](ctx, c, "/function-secrets")
+	if err != nil {
+		return nil, fmt.Errorf("listing function secrets: %w", err)
+	}
+	for i := range all {
+		if all[i].Name == name {
+			return &all[i], nil
+		}
+	}
+	return nil, ErrNotFound
+}
+
+// DeleteFunctionSecret removes a secret. It returns ErrNotFound when the
+// secret is not there.
+func (c *Client) DeleteFunctionSecret(ctx context.Context, name string) error {
+	if err := c.do(ctx, http.MethodDelete, "/function-secrets/"+url.PathEscape(name), nil, nil, replaySafe()); err != nil {
+		return fmt.Errorf("deleting function secret %s: %w", name, err)
 	}
 	return nil
 }

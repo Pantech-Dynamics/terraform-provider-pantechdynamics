@@ -72,6 +72,7 @@ var notFoundCodes = map[string]bool{
 	"FUNCTION_KEY_NOT_FOUND":       true,
 	"FUNCTION_SCHEDULE_NOT_FOUND":  true,
 	"FUNCTION_VERSION_NOT_FOUND":   true,
+	"FUNCTION_SECRET_NOT_FOUND":    true,
 }
 
 // FieldError is one entry of a 422 validation failure.

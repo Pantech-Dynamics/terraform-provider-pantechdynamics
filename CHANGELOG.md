@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.12.0 (2026-11-30)
+
+FEATURES:
+
+- **New resource:** `pantechdynamics_function_secret`, a secret every function of the organization gets as an environment variable, changed without a deploy. The value is sensitive and kept in state only; a value changed outside Terraform shows as a change (by its digest), and a secret deleted outside Terraform is created again. Changing the value updates it in place; changing the name replaces it. Import by name.
+
+ENHANCEMENTS:
+
+- `pantechdynamics_function`: new computed `default_url`. `url` is now the readable `https://<name>-<project code>.fn.pantechdynamics.com`; the earlier URL stays as `default_url` and keeps working.
+
 ## 0.11.0 (2026-11-29)
 
 FEATURES:
