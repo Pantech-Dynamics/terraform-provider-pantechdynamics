@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.12.1 (2026-11-30)
+
+BUG FIXES:
+
+- `pantechdynamics_function_secret`: a create whose answer was lost (a transport error or 5xx) adopts the secret when it already holds the planned value, instead of failing and leaving it unmanaged.
+- `pantechdynamics_function_secret`: a value changed outside Terraform is now detected even when the configured value is empty.
+- `pantechdynamics_function`: the `url` and `default_url` patterns show in the generated docs.
+
 ## 0.12.0 (2026-11-30)
 
 FEATURES:
