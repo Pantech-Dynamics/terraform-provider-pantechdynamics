@@ -86,9 +86,9 @@ output "hello_url" {
 - `active_version` (Number) The version number serving, 0 before the first build succeeds.
 - `code_sha256` (String) SHA-256 of the code the serving version was built from.
 - `created_at` (String) When the function was created, in RFC 3339 UTC, to the second.
-- `default_url` (String) The function's other HTTPS URL, https://<random>.fn.pantechdynamics.com, which keeps working.
+- `default_url` (String) The function's other HTTPS URL, `https://<random>.fn.pantechdynamics.com`, which keeps working.
 - `id` (String) Identifier of the function, starting with fn_.
-- `url` (String) The function's HTTPS URL: https://<name>-<project code>.fn.pantechdynamics.com, or default_url when the name is too long for a readable one.
+- `url` (String) The function's HTTPS URL: `https://<name>-<project code>.fn.pantechdynamics.com`, or `default_url` when the name is too long for a readable one.
 
 <a id="nestedatt--timeouts"></a>
 ### Nested Schema for `timeouts`

@@ -163,12 +163,12 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Optional:    true,
 			},
 			"url": schema.StringAttribute{
-				Description:   "The function's HTTPS URL: https://<name>-<project code>.fn.pantechdynamics.com, or default_url when the name is too long for a readable one.",
+				Description:   "The function's HTTPS URL: `https://<name>-<project code>.fn.pantechdynamics.com`, or `default_url` when the name is too long for a readable one.",
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"default_url": schema.StringAttribute{
-				Description:   "The function's other HTTPS URL, https://<random>.fn.pantechdynamics.com, which keeps working.",
+				Description:   "The function's other HTTPS URL, `https://<random>.fn.pantechdynamics.com`, which keeps working.",
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
