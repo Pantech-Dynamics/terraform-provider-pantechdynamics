@@ -103,6 +103,13 @@ func (r *Resource) Create(ctx context.Context, req resource.CreateRequest, resp 
 		return
 	}
 	s, err := r.api.SetFunctionSecret(ctx, plan.Name.ValueString(), plan.Value.ValueString())
+	if err != nil && ambiguous(err) {
+		// The write may have landed before the answer was lost: adopt the
+		// secret when it holds exactly the planned value.
+		if got, gerr := r.api.GetFunctionSecret(ctx, plan.Name.ValueString()); gerr == nil && got.Digest == Digest(plan.Value.ValueString()) {
+			s, err = got, nil
+		}
+	}
 	if err != nil {
 		resourcekit.AddAPIError(&resp.Diagnostics, "Error setting function secret", err, attributeFor)
 		return
@@ -110,9 +117,20 @@ func (r *Resource) Create(ctx context.Context, req resource.CreateRequest, resp 
 	resp.Diagnostics.Append(resp.State.Set(ctx, fromAPI(s, plan.Value))...)
 }
 
+// ambiguous reports whether a failed write may still have been applied: a
+// transport error or a 5xx, not a refusal the API answered with.
+func ambiguous(err error) bool {
+	var apiErr *client.APIError
+	if errors.As(err, &apiErr) {
+		return apiErr.Status >= 500
+	}
+	return !errors.Is(err, client.ErrNotFound) && !errors.Is(err, client.ErrNoRoute)
+}
+
 // Read finds the secret. A missing secret leaves state; a value changed
-// outside Terraform (its digest no longer matches state's value) empties the
-// value in state, so the next plan sets the configured value again.
+// outside Terraform (its digest no longer matches state's value) nulls the
+// value in state, so the next plan sets the configured value again. Null, not
+// "", because "" is a value a secret may hold.
 func (r *Resource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	var state model
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -130,7 +148,7 @@ func (r *Resource) Read(ctx context.Context, req resource.ReadRequest, resp *res
 	}
 	value := state.Value
 	if value.IsNull() || value.IsUnknown() || Digest(value.ValueString()) != s.Digest {
-		value = types.StringValue("")
+		value = types.StringNull()
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, fromAPI(s, value))...)
 }
