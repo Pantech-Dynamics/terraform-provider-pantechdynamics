@@ -201,3 +201,44 @@ func TestFunctionSecrets(t *testing.T) {
 		t.Fatalf("delete missing: %v", err)
 	}
 }
+
+// Secret calls fail cleanly on every error class, retrying only what is safe:
+// a write retries a 429 and a 502-504 (it replays), never a plain 500; a
+// read retries a 429 and any 5xx. Three attempts at most.
+func TestFunctionSecretErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		status             int
+		body               string
+		setCalls, getCalls int32
+	}{
+		{"401", 401, `{"status":401,"code":"UNAUTHENTICATED"}`, 1, 1},
+		{"429", 429, `{"status":429,"code":"RATE_LIMITED"}`, 3, 3},
+		{"500", 500, `{"status":500,"code":"INTERNAL"}`, 1, 3},
+		{"503", 503, `{"status":503,"code":"FUNCTION_SECRETS_UNAVAILABLE"}`, 3, 3},
+		{"malformed json", 200, `{not json`, 1, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				w.Header().Set("Content-Type", "application/problem+json")
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			})
+			ctx := context.Background()
+			if _, err := c.SetFunctionSecret(ctx, "STRIPE_KEY", "sk_live"); err == nil || errors.Is(err, ErrNotFound) {
+				t.Errorf("set: err = %v", err)
+			}
+			if got := calls.Swap(0); got != tc.setCalls {
+				t.Errorf("set: %d attempts, want %d", got, tc.setCalls)
+			}
+			if _, err := c.GetFunctionSecret(ctx, "STRIPE_KEY"); err == nil || errors.Is(err, ErrNotFound) {
+				t.Errorf("get: err = %v", err)
+			}
+			if got := calls.Swap(0); got != tc.getCalls {
+				t.Errorf("get: %d attempts, want %d", got, tc.getCalls)
+			}
+		})
+	}
+}

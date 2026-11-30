@@ -2,6 +2,7 @@ package functionsecret
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -69,7 +70,7 @@ func TestSecretLifecycle(t *testing.T) {
 	api.values["STRIPE_KEY"] = "changed elsewhere"
 	rr = &resource.ReadResponse{State: cr.State}
 	r.Read(Ctx, resource.ReadRequest{State: cr.State}, rr)
-	if d := rr.State.Get(Ctx, &m); d.HasError() || m.Value.ValueString() != "" {
+	if d := rr.State.Get(Ctx, &m); d.HasError() || !m.Value.IsNull() {
 		t.Fatalf("a value changed elsewhere must show as drift: %+v", m)
 	}
 
@@ -102,5 +103,49 @@ func TestSecretNameAndValueChecks(t *testing.T) {
 	}
 	if !check(valueValidator{}, strings.Repeat("x", 4<<10)) || check(valueValidator{}, strings.Repeat("x", 4<<10+1)) {
 		t.Error("values are at most 4 KiB")
+	}
+}
+
+// failingSet answers a set with err after storing the value (or not).
+type failingSet struct {
+	fakeAPI
+	err   error
+	store bool
+}
+
+func (f *failingSet) SetFunctionSecret(ctx context.Context, name, value string) (*client.FunctionSecret, error) {
+	if f.store {
+		_, _ = f.fakeAPI.SetFunctionSecret(ctx, name, value)
+	}
+	return nil, f.err
+}
+
+// A create whose answer was lost adopts the secret when it holds the planned
+// value; a refusal, or a secret holding something else, stays an error.
+func TestSecretCreateAfterAnAmbiguousFailure(t *testing.T) {
+	s := SchemaOf(t, New())
+	plan := Plan(s, map[string]tftypes.Value{"name": Str("STRIPE_KEY"), "value": Str("sk_live"), "id": UnknownStr(), "digest": UnknownStr(), "updated_at": UnknownStr()})
+	for name, tc := range map[string]struct {
+		err   error
+		store bool
+		ok    bool
+	}{
+		"5xx, stored":       {&client.APIError{Status: 502}, true, true},
+		"transport, stored": {errors.New("connection reset"), true, true},
+		"5xx, not stored":   {&client.APIError{Status: 503}, false, false},
+		"refused":           {&client.APIError{Status: 403, Code: "FUNCTION_SECRETS_LIMIT_REACHED"}, true, false},
+	} {
+		api := &failingSet{fakeAPI: fakeAPI{values: map[string]string{}}, err: tc.err, store: tc.store}
+		cr := &resource.CreateResponse{State: EmptyState(s)}
+		(&Resource{api: api}).Create(Ctx, resource.CreateRequest{Plan: plan}, cr)
+		if cr.Diagnostics.HasError() == tc.ok {
+			t.Errorf("%s: diagnostics %v", name, cr.Diagnostics)
+		}
+		if tc.ok {
+			var m model
+			if d := cr.State.Get(Ctx, &m); d.HasError() || m.Digest.ValueString() != Digest("sk_live") {
+				t.Errorf("%s: state %+v", name, m)
+			}
+		}
 	}
 }
