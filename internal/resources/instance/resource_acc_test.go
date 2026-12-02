@@ -296,6 +296,24 @@ resource "pantechdynamics_instance" "dup" {
 				ImportStateVerifyIgnore: []string{"ssh_key_id", "timeouts"},
 			},
 			{
+				// The access data source reads the same instance, so it orders
+				// nothing. A new instance may have no sources yet, and a host
+				// that does not collect them answers available = false, so only
+				// the shape is checked.
+				Config: config(name, keyID, "", `
+data "pantechdynamics_instance_access" "test" {
+  instance_id = pantechdynamics_instance.test.id
+}
+`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttrPair("data.pantechdynamics_instance_access.test", "instance_id", addr, "id"),
+					resource.TestCheckResourceAttrPair("data.pantechdynamics_instance_access.test", "id", addr, "id"),
+					resource.TestCheckResourceAttr("data.pantechdynamics_instance_access.test", "window_days", "7"),
+					resource.TestCheckResourceAttrSet("data.pantechdynamics_instance_access.test", "available"),
+					resource.TestCheckResourceAttrSet("data.pantechdynamics_instance_access.test", "sources.#"),
+				),
+			},
+			{
 				// A rename is in place: same id.
 				Config: config(renamed, keyID, "", ""),
 				Check: resource.ComposeAggregateTestCheckFunc(

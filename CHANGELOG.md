@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.13.0 (2026-12-01)
+
+FEATURES:
+
+- **New data source:** `pantechdynamics_instance_access`, who connected to an instance's SSH (port 22) and RDP (port 3389) ports over the last seven days: one entry per source address and port, with its connection count, first and last hour seen, and country and network when known, the most frequent first (at most 200). `available` is false where the instance's host does not record access. Recorded from connection metadata on the host, never what a connection carried. Needs `instances:Read`.
+
 ## 0.12.1 (2026-11-30)
 
 BUG FIXES:
