@@ -41,7 +41,7 @@ func TestReadExposesAgentZones(t *testing.T) {
 		"windows-server-2025": {[]string{"af-abj-1"}, []string{"af-abj-1"}},
 		"debian-12":           {},
 		"ubuntu-26-04":        {[]string{"af-abj-2"}, []string{"af-abj-2"}},
-		"rocky-8":       {[]string{"af-abj-1"}, nil},
+		"rocky-8":             {[]string{"af-abj-1"}, nil},
 	}
 	for _, img := range got.Images {
 		slug := img.Slug.ValueString()
