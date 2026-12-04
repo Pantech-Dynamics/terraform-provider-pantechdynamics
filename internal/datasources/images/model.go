@@ -21,6 +21,16 @@ type imageModel struct {
 
 	Encrypted          types.Bool   `tfsdk:"encrypted"`
 	EncryptedVariantOf types.String `tfsdk:"encrypted_variant_of"`
+
+	AgentZones []types.String `tfsdk:"agent_zones"`
+}
+
+func stringValues(in []string) []types.String {
+	out := make([]types.String, 0, len(in))
+	for _, s := range in {
+		out = append(out, types.StringValue(s))
+	}
+	return out
 }
 
 // fromAPIResponse builds the state from the API's images.
@@ -40,6 +50,8 @@ func fromAPIResponse(images []client.Image) model {
 
 			Encrypted:          types.BoolValue(img.Encrypted),
 			EncryptedVariantOf: types.StringPointerValue(img.EncryptedVariantOf),
+
+			AgentZones: stringValues(img.AgentZoneList()),
 		})
 	}
 	return m
