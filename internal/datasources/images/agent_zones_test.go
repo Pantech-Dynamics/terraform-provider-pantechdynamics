@@ -17,7 +17,7 @@ func agentCatalog() *fakeAPI {
 		// An older API: agent_supported only.
 		{ID: "img_4", Slug: "ubuntu-26-04", Zones: []string{"af-abj-2"}, AgentSupported: true},
 		// The agent and no dynamic IP.
-		{ID: "img_5", Slug: "rocky-linux-8", Zones: []string{"af-abj-1"}, AgentSupported: true, AgentZones: []string{"af-abj-1"}, DynamicIPZones: []string{}},
+		{ID: "img_5", Slug: "rocky-8", Zones: []string{"af-abj-1"}, AgentSupported: true, AgentZones: []string{"af-abj-1"}, DynamicIPZones: []string{}},
 	}}
 }
 
@@ -41,7 +41,7 @@ func TestReadExposesAgentZones(t *testing.T) {
 		"windows-server-2025": {[]string{"af-abj-1"}, []string{"af-abj-1"}},
 		"debian-12":           {},
 		"ubuntu-26-04":        {[]string{"af-abj-2"}, []string{"af-abj-2"}},
-		"rocky-linux-8":       {[]string{"af-abj-1"}, nil},
+		"rocky-8":       {[]string{"af-abj-1"}, nil},
 	}
 	for _, img := range got.Images {
 		slug := img.Slug.ValueString()
@@ -58,7 +58,7 @@ func TestReadExposesAgentZones(t *testing.T) {
 }
 
 func TestSingleReadExposesAgentZones(t *testing.T) {
-	for slug, dynamicIP := range map[string][]string{"windows-server-2025": {"af-abj-1"}, "rocky-linux-8": {}} {
+	for slug, dynamicIP := range map[string][]string{"windows-server-2025": {"af-abj-1"}, "rocky-8": {}} {
 		resp := readOne(t, agentCatalog(), slug)
 		if resp.Diagnostics.HasError() {
 			t.Fatal(resp.Diagnostics)
