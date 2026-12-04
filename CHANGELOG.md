@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+ENHANCEMENTS:
+
+- `pantechdynamics_images` and `pantechdynamics_image`: new read-only `agent_zones`, the zones where an instance from the image can have `agent_enabled` and so `dynamic_ip`. Windows Server lists only the zones where its image sets the agent up on first boot. With an older API it falls back to every zone in `zones` for images that support the agent.
+
 ## 0.13.0 (2026-12-01)
 
 FEATURES:

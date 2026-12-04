@@ -77,6 +77,11 @@ func imageAttributes() map[string]schema.Attribute {
 			Computed:    true,
 			Description: "On an encrypted image, the slug of the plain image it is the encrypted variant of, for example \"ubuntu-24-04\" for \"ubuntu-24-04-encrypted\". Null on a plain image.",
 		},
+		"agent_zones": schema.ListAttribute{
+			Computed:    true,
+			ElementType: types.StringType,
+			Description: "Zones where an instance from this image can have the agent (agent_enabled) and so a dynamic IP (dynamic_ip). Every zone in zones for Ubuntu 24.04 and 26.04; for Windows Server, only the zones where its image sets the agent up on first boot; empty otherwise.",
+		},
 	}
 }
 

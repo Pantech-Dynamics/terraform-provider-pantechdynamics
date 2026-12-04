@@ -47,6 +47,22 @@ type Image struct {
 	// it pairs with. An older API sends neither, which reads as plain.
 	Encrypted          bool    `json:"encrypted"`
 	EncryptedVariantOf *string `json:"encrypted_variant_of"`
+	// AgentZones are the zones where an instance from this image can have
+	// the agent, and so a dynamic IP. An older API sends only AgentSupported,
+	// which means every zone in Zones.
+	AgentSupported bool     `json:"agent_supported"`
+	AgentZones     []string `json:"agent_zones"`
+}
+
+// AgentZoneList is where agent_enabled and dynamic_ip can be set at creation.
+func (i Image) AgentZoneList() []string {
+	if i.AgentZones != nil {
+		return i.AgentZones
+	}
+	if i.AgentSupported {
+		return i.Zones
+	}
+	return []string{}
 }
 
 // Placement is one kind of instance a region can host, and the zone it lands in.
