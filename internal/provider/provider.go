@@ -20,6 +20,7 @@ import (
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/iam"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/images"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/instanceaccess"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/instancesizing"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/kubernetesversions"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/lookups"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/plans"
@@ -302,6 +303,7 @@ func (p *PantechDynamicsProvider) DataSources(_ context.Context) []func() dataso
 		images.New,
 		images.NewSingle,
 		instanceaccess.New,
+		instancesizing.New,
 		kubernetesversions.New,
 		lookups.NewDNSZone,
 		lookups.NewDomain,

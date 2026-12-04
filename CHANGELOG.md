@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.14.0 (2026-12-04)
+
+FEATURES:
+
+- **New data source:** `pantechdynamics_instance_sizing`, what an instance costs a month and so far this billing period, how much of its plan it uses, whether the plan is the right size (`verdict`), and a better-fitting plan with its price and how to get there. Made for `check` blocks and reports; nothing about the instance changes. Needs `instances:Read`.
+
 ## 0.13.0 (2026-12-01)
 
 FEATURES:

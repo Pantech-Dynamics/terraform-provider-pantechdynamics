@@ -314,6 +314,22 @@ data "pantechdynamics_instance_access" "test" {
 				),
 			},
 			{
+				// The sizing data source also reads the instance this test
+				// already pays for. Minutes old, it has too little data to be
+				// judged.
+				Config: config(name, keyID, "", `
+data "pantechdynamics_instance_sizing" "test" {
+  instance_id = pantechdynamics_instance.test.id
+}
+`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttrPair("data.pantechdynamics_instance_sizing.test", "instance_id", addr, "id"),
+					resource.TestCheckResourceAttr("data.pantechdynamics_instance_sizing.test", "verdict", "not_enough_data"),
+					resource.TestCheckResourceAttrSet("data.pantechdynamics_instance_sizing.test", "monthly_price.amount_minor"),
+					resource.TestCheckNoResourceAttr("data.pantechdynamics_instance_sizing.test", "suggestion.how"),
+				),
+			},
+			{
 				// A rename is in place: same id.
 				Config: config(renamed, keyID, "", ""),
 				Check: resource.ComposeAggregateTestCheckFunc(
