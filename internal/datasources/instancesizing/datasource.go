@@ -106,7 +106,7 @@ func (d *DataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp 
 				},
 			},
 			"verdict": schema.StringAttribute{
-				Description: "\"right_size\", \"too_small\", \"too_big\", or \"not_enough_data\" while the instance has been measured for less than a day.",
+				Description: "\"right_size\", \"too_small\", \"too_big\", or \"not_enough_data\" when it cannot be judged: less than 24 hours of measurements, memory not measured inside the instance, or no prices to compare right now. reason says which.",
 				Computed:    true,
 			},
 			"reason": schema.StringAttribute{

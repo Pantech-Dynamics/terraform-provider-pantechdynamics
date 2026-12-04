@@ -50,7 +50,7 @@ output "web_monthly_saving_minor" {
 - `source` (String) "measured_in_vm" or "measured_by_platform".
 - `suggestion` (Attributes) The plan to move to; null when there is none to suggest, as for a right_size instance or one too small for the largest plan. (see [below for nested schema](#nestedatt--suggestion))
 - `usage` (Attributes) How much of its plan the instance used, in percent. (see [below for nested schema](#nestedatt--usage))
-- `verdict` (String) "right_size", "too_small", "too_big", or "not_enough_data" while the instance has been measured for less than a day.
+- `verdict` (String) "right_size", "too_small", "too_big", or "not_enough_data" when it cannot be judged: less than 24 hours of measurements, memory not measured inside the instance, or no prices to compare right now. reason says which.
 
 <a id="nestedatt--month_to_date"></a>
 ### Nested Schema for `month_to_date`
