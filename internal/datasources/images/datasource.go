@@ -80,7 +80,12 @@ func imageAttributes() map[string]schema.Attribute {
 		"agent_zones": schema.ListAttribute{
 			Computed:    true,
 			ElementType: types.StringType,
-			Description: "Zones where an instance from this image can have the agent (agent_enabled) and so a dynamic IP (dynamic_ip). Every zone in zones for Ubuntu 24.04 and 26.04; for Windows Server, only the zones where its image sets the agent up on first boot; empty otherwise.",
+			Description: "Zones where an instance from this image can have the Pantech agent (agent_enabled in the API). Every zone in zones for a Linux image the agent runs on; for Windows Server, only the zones where its image sets the agent up on first boot; empty otherwise.",
+		},
+		"dynamic_ip_zones": schema.ListAttribute{
+			Computed:    true,
+			ElementType: types.StringType,
+			Description: "Zones where an instance from this image can have a dynamic IP (dynamic_ip on pantechdynamics_instance, or pantechdynamics_dynamic_ip). The same as agent_zones, and empty for an image the agent runs on that cannot route a dynamic IP (Rocky Linux 8 and openSUSE Leap 15.5).",
 		},
 	}
 }

@@ -40,7 +40,8 @@ type singleModel struct {
 	Encrypted          types.Bool   `tfsdk:"encrypted"`
 	EncryptedVariantOf types.String `tfsdk:"encrypted_variant_of"`
 
-	AgentZones []types.String `tfsdk:"agent_zones"`
+	AgentZones     []types.String `tfsdk:"agent_zones"`
+	DynamicIPZones []types.String `tfsdk:"dynamic_ip_zones"`
 }
 
 // Metadata sets the type name: pantechdynamics_image.
@@ -102,6 +103,6 @@ func (d *SingleDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 	resp.Diagnostics.Append(resp.State.Set(ctx, singleModel{
 		Slug: m.Slug, ID: m.ID, Name: m.Name, Version: m.Version, Zones: m.Zones,
 		Encrypted: m.Encrypted, EncryptedVariantOf: m.EncryptedVariantOf,
-		AgentZones: m.AgentZones,
+		AgentZones: m.AgentZones, DynamicIPZones: m.DynamicIPZones,
 	})...)
 }

@@ -61,7 +61,7 @@ func (r *Resource) Metadata(_ context.Context, req resource.MetadataRequest, res
 func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Dynamic IP for a running standard instance: outbound traffic leaves from a public IPv4 address that rotates on the chosen schedule, while inbound traffic continues to reach the instance's static address. " +
-			"Requires a standard instance (not in a VPC subnet) running a supported image with the platform agent and a security group whose inbound rules exclude the zone's private network. " +
+			"Requires a standard instance (not in a VPC subnet) running an image that supports it (dynamic_ip_zones of pantechdynamics_image) with the platform agent, and a security group whose inbound rules exclude the zone's private network. " +
 			"While enabled, a schedule surcharge is added to the instance's hourly price: every_12_hours (+60%), daily (+50%), weekly (+40%), or monthly (+30%). " +
 			"Changes to schedule, connections, and on_demand apply in place without replacing the instance. Do not manage Dynamic IP for the same instance with both this resource and pantechdynamics_instance.dynamic_ip.",
 		Attributes: map[string]schema.Attribute{
@@ -352,7 +352,7 @@ var (
 		client.CodeAddressRotationNeedsAgent:          "Dynamic IP requires the platform agent on the instance. Create the instance from a supported image that includes the agent.",
 		client.CodeAddressRotationNeedsSecurityGroup:  "Dynamic IP requires a security group whose inbound rules allow nothing from the zone's private network range. Narrow the ingress rules in the instance's pantechdynamics_security_group and apply again.",
 		client.CodeAddressRotationNoAddress:           "No rotating public IP addresses are currently available in this zone. Try again later or contact Pantech Dynamics support.",
-		client.CodeAddressRotationUnavailable:         "Dynamic IP is not available in this instance's zone.",
+		client.CodeAddressRotationUnavailable:         "Dynamic IP is not available in this instance's zone, or its image cannot route one: choose an image whose dynamic_ip_zones (pantechdynamics_image) include the zone.",
 		client.CodeAddressRotationBusy:                "A Dynamic IP change or rotation is already in progress on this instance. Wait for it to finish, then apply again.",
 		client.CodeAddressRotationNotFound:            "The instance does not exist, or Dynamic IP is not enabled on it.",
 		client.CodeAddressRotationLimitReached:        "The 24-hour limit for on-demand rotations has been reached. Wait before rotating again.",

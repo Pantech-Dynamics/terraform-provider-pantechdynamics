@@ -22,7 +22,8 @@ type imageModel struct {
 	Encrypted          types.Bool   `tfsdk:"encrypted"`
 	EncryptedVariantOf types.String `tfsdk:"encrypted_variant_of"`
 
-	AgentZones []types.String `tfsdk:"agent_zones"`
+	AgentZones     []types.String `tfsdk:"agent_zones"`
+	DynamicIPZones []types.String `tfsdk:"dynamic_ip_zones"`
 }
 
 func stringValues(in []string) []types.String {
@@ -51,7 +52,8 @@ func fromAPIResponse(images []client.Image) model {
 			Encrypted:          types.BoolValue(img.Encrypted),
 			EncryptedVariantOf: types.StringPointerValue(img.EncryptedVariantOf),
 
-			AgentZones: stringValues(img.AgentZoneList()),
+			AgentZones:     stringValues(img.AgentZoneList()),
+			DynamicIPZones: stringValues(img.DynamicIPZoneList()),
 		})
 	}
 	return m
