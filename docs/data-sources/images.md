@@ -20,6 +20,12 @@ output "images_in_abuja_standard" {
   value = [for i in data.pantechdynamics_images.all.images : i.slug if contains(i.zones, "af-abj-1")]
 }
 
+# Images a standard instance can have a dynamic IP on. An image can run the
+# Pantech agent (agent_zones) and still not take a dynamic IP.
+output "dynamic_ip_images" {
+  value = [for i in data.pantechdynamics_images.all.images : i.slug if contains(i.dynamic_ip_zones, "af-abj-1")]
+}
+
 # Encrypted images, and the plain image each one is the encrypted variant of.
 # They are listed only once encrypted VMs are enabled for your organization.
 output "encrypted_images" {
@@ -40,7 +46,8 @@ output "encrypted_images" {
 
 Read-Only:
 
-- `agent_zones` (List of String) Zones where an instance from this image can have the agent (agent_enabled) and so a dynamic IP (dynamic_ip). Every zone in zones for Ubuntu 24.04 and 26.04; for Windows Server, only the zones where its image sets the agent up on first boot; empty otherwise.
+- `agent_zones` (List of String) Zones where an instance from this image can have the Pantech agent (agent_enabled in the API). Every zone in zones for a Linux image the agent runs on; for Windows Server, only the zones where its image sets the agent up on first boot; empty otherwise.
+- `dynamic_ip_zones` (List of String) Zones where an instance from this image can have a dynamic IP (dynamic_ip on pantechdynamics_instance, or pantechdynamics_dynamic_ip). The same as agent_zones, and empty for an image the agent runs on that a dynamic IP is not offered on (Ubuntu 20.04 and 22.04, CentOS Stream 9 and 10, Rocky Linux 8 and openSUSE Leap 15.5).
 - `encrypted` (Boolean) True for an encrypted image: the instance's disk, its snapshots and backups are encrypted at rest, each instance with its own key. Encrypted images are listed only once encrypted VMs are enabled for your organization (on request).
 - `encrypted_variant_of` (String) On an encrypted image, the slug of the plain image it is the encrypted variant of, for example "ubuntu-24-04" for "ubuntu-24-04-encrypted". Null on a plain image.
 - `id` (String) Identifier of the image.

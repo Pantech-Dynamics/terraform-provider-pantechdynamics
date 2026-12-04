@@ -2,9 +2,16 @@
 
 ## Unreleased
 
+## 0.14.0 (2026-12-04)
+
+FEATURES:
+
+- **New data source:** `pantechdynamics_instance_sizing`, what an instance costs a month and so far this billing period, how much of its plan it uses, whether the plan is the right size (`verdict`), and a better-fitting plan with its price and how to get there. Made for `check` blocks and reports; nothing about the instance changes. Needs `instances:Read`.
+
 ENHANCEMENTS:
 
-- `pantechdynamics_images` and `pantechdynamics_image`: new read-only `agent_zones`, the zones where an instance from the image can have `agent_enabled` and so `dynamic_ip`. Windows Server lists only the zones where its image sets the agent up on first boot. With an older API it falls back to every zone in `zones` for images that support the agent.
+- `pantechdynamics_images` and `pantechdynamics_image`: new read-only `agent_zones`, the zones where an instance from the image can have the Pantech agent. Windows Server lists only the zones where its image sets the agent up on first boot. With an older API it falls back to every zone in `zones` for images that support the agent.
+- `pantechdynamics_images` and `pantechdynamics_image`: new read-only `dynamic_ip_zones`, the zones where an instance from the image can have a dynamic IP (`dynamic_ip`). The same as `agent_zones`, and empty for an image that runs the agent but does not offer a dynamic IP (Ubuntu 20.04 and 22.04, CentOS Stream 9 and 10, Rocky Linux 8 and openSUSE Leap 15.5). With an older API it falls back to `agent_zones`.
 
 ## 0.13.0 (2026-12-01)
 

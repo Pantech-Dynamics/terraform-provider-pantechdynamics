@@ -200,7 +200,7 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 			},
 			"dynamic_ip": schema.SingleNestedAttribute{
 				Description: "Creation-time option that enables Dynamic IP (a rotating outbound public IPv4 address) as soon as the instance starts. " +
-					"Requires a standard instance (no subnet_id or network_id), a supported image, and an explicit security_group_id whose inbound rules exclude the zone's private network. " +
+					"Requires a standard instance (no subnet_id or network_id), an image whose dynamic_ip_zones (pantechdynamics_image) include the zone the instance goes to, and an explicit security_group_id whose inbound rules exclude the zone's private network. " +
 					"The upfront payment includes the schedule's surcharge: every_12_hours (+60%), daily (+50%), weekly (+40%), or monthly (+30%). " +
 					"Changing or removing this attribute replaces the instance. To manage Dynamic IP independently or change its schedule in place without replacing the instance, use the pantechdynamics_dynamic_ip resource instead, and do not manage Dynamic IP for the same instance in both places.",
 				Optional:      true,
