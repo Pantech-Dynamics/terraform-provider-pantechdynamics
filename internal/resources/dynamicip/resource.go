@@ -352,7 +352,7 @@ var (
 		client.CodeAddressRotationNeedsAgent:          "Dynamic IP requires the platform agent on the instance. Create the instance from a supported image that includes the agent.",
 		client.CodeAddressRotationNeedsSecurityGroup:  "Dynamic IP requires a security group whose inbound rules allow nothing from the zone's private network range. Narrow the ingress rules in the instance's pantechdynamics_security_group and apply again.",
 		client.CodeAddressRotationNoAddress:           "No rotating public IP addresses are currently available in this zone. Try again later or contact Pantech Dynamics support.",
-		client.CodeAddressRotationUnavailable:         "Dynamic IP is not available in this instance's zone, or its image cannot route one: choose an image whose dynamic_ip_zones (pantechdynamics_image) include the zone.",
+		client.CodeAddressRotationUnavailable:         "Dynamic IP is not available in this instance's zone, or not offered on its image: choose an image whose dynamic_ip_zones (pantechdynamics_image) include the zone.",
 		client.CodeAddressRotationBusy:                "A Dynamic IP change or rotation is already in progress on this instance. Wait for it to finish, then apply again.",
 		client.CodeAddressRotationNotFound:            "The instance does not exist, or Dynamic IP is not enabled on it.",
 		client.CodeAddressRotationLimitReached:        "The 24-hour limit for on-demand rotations has been reached. Wait before rotating again.",

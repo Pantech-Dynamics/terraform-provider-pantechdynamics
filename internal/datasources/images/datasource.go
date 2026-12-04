@@ -85,7 +85,7 @@ func imageAttributes() map[string]schema.Attribute {
 		"dynamic_ip_zones": schema.ListAttribute{
 			Computed:    true,
 			ElementType: types.StringType,
-			Description: "Zones where an instance from this image can have a dynamic IP (dynamic_ip on pantechdynamics_instance, or pantechdynamics_dynamic_ip). The same as agent_zones, and empty for an image the agent runs on that cannot route a dynamic IP (Rocky Linux 8 and openSUSE Leap 15.5).",
+			Description: "Zones where an instance from this image can have a dynamic IP (dynamic_ip on pantechdynamics_instance, or pantechdynamics_dynamic_ip). The same as agent_zones, and empty for an image the agent runs on that a dynamic IP is not offered on (Ubuntu 20.04 and 22.04, CentOS Stream 9 and 10, Rocky Linux 8 and openSUSE Leap 15.5).",
 		},
 	}
 }

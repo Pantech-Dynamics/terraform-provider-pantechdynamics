@@ -53,7 +53,7 @@ type Image struct {
 	AgentSupported bool     `json:"agent_supported"`
 	AgentZones     []string `json:"agent_zones"`
 	// DynamicIPZones are the zones where it can have a dynamic IP: none for an
-	// image the agent runs on that cannot route one. An older API does not
+	// image the agent runs on that does not offer one. An older API does not
 	// send them; the agent's zones were the dynamic IP's then.
 	DynamicIPZones []string `json:"dynamic_ip_zones"`
 }

@@ -11,7 +11,7 @@ FEATURES:
 ENHANCEMENTS:
 
 - `pantechdynamics_images` and `pantechdynamics_image`: new read-only `agent_zones`, the zones where an instance from the image can have the Pantech agent. Windows Server lists only the zones where its image sets the agent up on first boot. With an older API it falls back to every zone in `zones` for images that support the agent.
-- `pantechdynamics_images` and `pantechdynamics_image`: new read-only `dynamic_ip_zones`, the zones where an instance from the image can have a dynamic IP (`dynamic_ip`). The same as `agent_zones`, and empty for Rocky Linux 8 and openSUSE Leap 15.5, which take the agent but no dynamic IP. With an older API it falls back to `agent_zones`.
+- `pantechdynamics_images` and `pantechdynamics_image`: new read-only `dynamic_ip_zones`, the zones where an instance from the image can have a dynamic IP (`dynamic_ip`). The same as `agent_zones`, and empty for an image that runs the agent but does not offer a dynamic IP (Ubuntu 20.04 and 22.04, CentOS Stream 9 and 10, Rocky Linux 8 and openSUSE Leap 15.5). With an older API it falls back to `agent_zones`.
 
 ## 0.13.0 (2026-12-01)
 

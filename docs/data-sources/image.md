@@ -43,7 +43,7 @@ output "ubuntu_encrypted_zones" {
 ### Read-Only
 
 - `agent_zones` (List of String) Zones where an instance from this image can have the Pantech agent (agent_enabled in the API). Every zone in zones for a Linux image the agent runs on; for Windows Server, only the zones where its image sets the agent up on first boot; empty otherwise.
-- `dynamic_ip_zones` (List of String) Zones where an instance from this image can have a dynamic IP (dynamic_ip on pantechdynamics_instance, or pantechdynamics_dynamic_ip). The same as agent_zones, and empty for an image the agent runs on that cannot route a dynamic IP (Rocky Linux 8 and openSUSE Leap 15.5).
+- `dynamic_ip_zones` (List of String) Zones where an instance from this image can have a dynamic IP (dynamic_ip on pantechdynamics_instance, or pantechdynamics_dynamic_ip). The same as agent_zones, and empty for an image the agent runs on that a dynamic IP is not offered on (Ubuntu 20.04 and 22.04, CentOS Stream 9 and 10, Rocky Linux 8 and openSUSE Leap 15.5).
 - `encrypted` (Boolean) True for an encrypted image: the instance's disk, its snapshots and backups are encrypted at rest, each instance with its own key. Encrypted images are listed only once encrypted VMs are enabled for your organization (on request).
 - `encrypted_variant_of` (String) On an encrypted image, the slug of the plain image it is the encrypted variant of, for example "ubuntu-24-04" for "ubuntu-24-04-encrypted". Null on a plain image.
 - `id` (String) Identifier of the image.

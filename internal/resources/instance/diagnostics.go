@@ -85,7 +85,7 @@ var dynamicIPCreateHints = map[string]string{
 	client.CodeAddressRotationNeedsAgent:          "Dynamic IP requires an image that supports the platform agent. Choose a supported image or remove dynamic_ip.",
 	client.CodeAddressRotationNeedsSecurityGroup:  "Dynamic IP requires a security group whose inbound rules exclude the zone's private network. Narrow the ingress rules on security_group_id and apply again.",
 	client.CodeAddressRotationNoAddress:           "No rotating public IP addresses are currently available in this zone. Try again later or remove dynamic_ip.",
-	client.CodeAddressRotationUnavailable:         "Dynamic IP is not available in this region, or this image cannot route one. Choose an image whose dynamic_ip_zones (pantechdynamics_image) include the zone, or remove dynamic_ip.",
+	client.CodeAddressRotationUnavailable:         "Dynamic IP is not available in this region, or not offered on this image. Choose an image whose dynamic_ip_zones (pantechdynamics_image) include the zone, or remove dynamic_ip.",
 }
 
 // addDeleteError explains the refusals a user can act on.
