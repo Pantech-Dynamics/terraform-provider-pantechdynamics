@@ -39,6 +39,7 @@ type model struct {
 	Usage        usageModel       `tfsdk:"usage"`
 	Verdict      types.String     `tfsdk:"verdict"`
 	Reason       types.String     `tfsdk:"reason"`
+	Partner      types.Bool       `tfsdk:"partner_recommendation"`
 	Suggestion   *suggestionModel `tfsdk:"suggestion"`
 	Source       types.String     `tfsdk:"source"`
 	AsOf         types.String     `tfsdk:"as_of"`
@@ -106,11 +107,16 @@ func (d *DataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp 
 				},
 			},
 			"verdict": schema.StringAttribute{
-				Description: "\"right_size\", \"too_small\", \"too_big\", or \"not_enough_data\" when it cannot be judged: less than 24 hours of measurements, memory not measured inside the instance, or no prices to compare right now. reason says which.",
-				Computed:    true,
+				Description: "\"right_size\", \"too_small\", \"too_big\", \"not_enough_data\" when it cannot be judged (less than 24 hours of measurements, memory not measured inside the instance, or no prices to compare right now; reason says which), " +
+					"or \"idle\" when it has done almost nothing for a week: no plan is suggested, and nothing is ever stopped for you.",
+				Computed: true,
 			},
 			"reason": schema.StringAttribute{
 				Description: "The verdict in a plain sentence.",
+				Computed:    true,
+			},
+			"partner_recommendation": schema.BoolAttribute{
+				Description: "True when our sizing partner's recommendation produced or agreed with this advice. The advice only ever names Pantech plans, and reason is always Pantech's.",
 				Computed:    true,
 			},
 			"suggestion": schema.SingleNestedAttribute{
@@ -205,6 +211,7 @@ func toModel(instanceID string, s *client.InstanceSizing) model {
 		MonthToDate:  toOptionalMoney(s.MonthToDate),
 		Verdict:      types.StringValue(s.Verdict),
 		Reason:       types.StringValue(s.Reason),
+		Partner:      types.BoolValue(s.PartnerRecommendation),
 		Source:       types.StringValue(s.Source),
 		AsOf:         resourcekit.Timestamp(s.AsOf),
 		Usage: usageModel{
