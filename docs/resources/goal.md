@@ -62,7 +62,7 @@ resource "pantechdynamics_goal" "old_storage" {
 ### Optional
 
 - `approval_mode` (String) "ask_every_change" (default: a person approves every change), "allow_low_risk" (a schedule's stops and starts run by themselves) or "allow_all" (every change but a delete runs by themselves). Changes that run by themselves run as the goal's creator, so only the creator can choose the last two.
-- `status` (String) "active" or "paused". Left out, it follows the API: Pantech pauses a goal whose creator left the organization or lost a permission it needs (see paused_reason).
+- `status` (String) "active" or "paused". Left out, it follows the API: Pantech pauses a goal whose creator left the organization or lost a permission it needs (see paused_reason). A goal Pantech paused (paused_reason "paused_by_pantech") is resumed only by Pantech support: Terraform never asks to resume it, and a plan that sets "active" is refused until then.
 
 ### Read-Only
 

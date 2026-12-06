@@ -36,6 +36,7 @@ var (
 	_ resource.ResourceWithConfigure      = &Resource{}
 	_ resource.ResourceWithImportState    = &Resource{}
 	_ resource.ResourceWithValidateConfig = &Resource{}
+	_ resource.ResourceWithModifyPlan     = &Resource{}
 )
 
 // Resource manages one goal: a kind of change Pantech proposes, for a person
@@ -92,8 +93,9 @@ func (r *Resource) Schema(_ context.Context, _ resource.SchemaRequest, resp *res
 				Validators: []validator.String{resourcekit.OneOf(approvalModes...)},
 			},
 			"status": schema.StringAttribute{
-				Description: "\"active\" or \"paused\". Left out, it follows the API: Pantech pauses a goal whose creator left the organization or lost a permission it needs (see paused_reason).",
-				Optional:    true, Computed: true, PlanModifiers: keep,
+				Description: "\"active\" or \"paused\". Left out, it follows the API: Pantech pauses a goal whose creator left the organization or lost a permission it needs (see paused_reason). " +
+					"A goal Pantech paused (paused_reason \"paused_by_pantech\") is resumed only by Pantech support: Terraform never asks to resume it, and a plan that sets \"active\" is refused until then.",
+				Optional: true, Computed: true, PlanModifiers: keep,
 				Validators: []validator.String{resourcekit.OneOf(statuses...)},
 			},
 			"paused_reason": schema.StringAttribute{
@@ -304,6 +306,26 @@ func contains(list []string, s string) bool {
 	return false
 }
 
+// ModifyPlan refuses, at plan time and before anything is sent, to resume a
+// goal Pantech paused: only Pantech support resumes it, so asking the API
+// would fail on every apply. Leaving status out, or "paused", plans nothing.
+func (r *Resource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+		return
+	}
+	var reason, status types.String
+	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("paused_reason"), &reason)...)
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("status"), &status)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if reason.ValueString() == client.GoalPausedByPantech && status.ValueString() == client.GoalActive {
+		resp.Diagnostics.AddAttributeError(path.Root("status"), "Goal paused by Pantech",
+			"Pantech paused this goal, and only Pantech support resumes it, so Terraform does not ask to resume it. "+
+				"Set status to \"paused\", or leave it out, until Pantech support has resumed it. Its proposals can still be rejected, and the goal deleted.")
+	}
+}
+
 // Create sets the goal, then pauses it if the plan says so.
 func (r *Resource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan model
@@ -371,6 +393,11 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 		return
 	}
 	change := updateRequest(plan, state)
+	if state.PausedReason.ValueString() == client.GoalPausedByPantech && change.Status != nil && *change.Status == client.GoalActive {
+		// ModifyPlan refuses this plan; never send it if one gets here.
+		resp.Diagnostics.AddAttributeError(path.Root("status"), "Goal paused by Pantech", "Only Pantech support resumes a goal Pantech paused.")
+		return
+	}
 	g, err := r.api.UpdateGoal(ctx, state.ID.ValueString(), change)
 	if err != nil {
 		resourcekit.AddHintedError(&resp.Diagnostics, "Error updating goal", err, hints)
@@ -449,4 +476,5 @@ var hints = map[string]string{
 	"ACCESS_DENIED":          "Your access policies do not allow this goals action, or a permission the goal's kind uses (instances:Stop, instances:Start, instances:Resize, volumes:Delete or snapshots:Delete). The detail names it.",
 	"GOALS_UNAVAILABLE":      "Goals are not available right now. Try again later.",
 	"GOAL_PAUSED_BY_PANTECH": "Pantech paused this goal, and only Pantech support resumes it. Leave status out, or set it to \"paused\", until then.",
+	"CONFLICT":               "The goal changed while this was asked for. Run terraform plan again.",
 }

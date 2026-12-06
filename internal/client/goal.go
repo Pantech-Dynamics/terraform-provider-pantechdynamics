@@ -30,6 +30,11 @@ const (
 	GoalPaused = "paused"
 )
 
+// GoalPausedByPantech is the paused_reason of a goal Pantech paused: only
+// Pantech support resumes it, and the API refuses to (409
+// GOAL_PAUSED_BY_PANTECH).
+const GoalPausedByPantech = "paused_by_pantech"
+
 // codeGoalNotFound is what the goal routes answer for a goal that does not
 // exist (404). Elsewhere NOT_FOUND means "not offered on this platform", so it
 // is mapped to ErrNotFound only for a goal's own path (goalNotFound).

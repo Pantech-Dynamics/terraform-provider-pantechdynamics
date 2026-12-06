@@ -105,6 +105,11 @@ func (m *mockGoals) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				_, _ = w.Write([]byte(`{"status":422,"code":"VALIDATION_FAILED"}`))
 				return
 			}
+			if req.Status != nil && *req.Status == client.GoalActive && g.PausedReason != nil && *g.PausedReason == client.GoalPausedByPantech {
+				w.WriteHeader(http.StatusConflict)
+				_, _ = w.Write([]byte(`{"status":409,"code":"GOAL_PAUSED_BY_PANTECH","detail":"Pantech paused this goal, and only Pantech support resumes it."}`))
+				return
+			}
 			if req.Status != nil {
 				g.Status = *req.Status
 				g.PausedReason = nil
@@ -148,6 +153,17 @@ func (m *mockGoals) deleteAll() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.goals = map[string]*client.Goal{}
+}
+
+// pauseByPantech pauses every goal the way Pantech support does.
+func (m *mockGoals) pauseByPantech() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, g := range m.goals {
+		reason := client.GoalPausedByPantech
+		g.Status, g.PausedReason = client.GoalPaused, &reason
+		g.Version++
+	}
 }
 
 func (m *mockGoals) countWrites(prefix string) int {
@@ -348,5 +364,43 @@ data "pantechdynamics_resource_map" "map" {}`,
 	})
 	if n := api.countWrites("POST /goals"); n != 1 {
 		t.Errorf("%d creates, want 1: refused configs must send nothing", n)
+	}
+}
+
+// A goal Pantech paused: a plan that sets status "active" is refused before
+// anything is sent, and one that leaves status out or sets "paused" plans
+// nothing, so there is no drift loop.
+func TestGoalPausedByPantechAgainstAMockAPI(t *testing.T) {
+	requireTerraform(t)
+	api, srv := newMockGoals(t)
+	t.Setenv("PANTECHDYNAMICS_BASE_URL", srv.URL+"/public/v1")
+	t.Setenv("PANTECHDYNAMICS_API_KEY", "PAN_test")
+	const addr = "pantechdynamics_goal.night"
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: factories(),
+		Steps: []resource.TestStep{
+			{Config: scheduleConfig("19:00", `  status = "active"`)},
+			{
+				PreConfig:   api.pauseByPantech,
+				Config:      scheduleConfig("19:00", `  status = "active"`),
+				ExpectError: regexp.MustCompile(`Goal paused by Pantech`),
+			},
+			// status left out follows the API: nothing to change.
+			{
+				Config: scheduleConfig("19:00", ""),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction(addr, plancheck.ResourceActionNoop),
+				}},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(addr, "status", "paused"),
+					resource.TestCheckResourceAttr(addr, "paused_reason", "paused_by_pantech"),
+				),
+			},
+			{Config: scheduleConfig("19:00", ""), PlanOnly: true},
+			{Config: scheduleConfig("19:00", `  status = "paused"`), PlanOnly: true},
+		},
+	})
+	if n := api.countWrites("PATCH "); n != 0 {
+		t.Errorf("%d updates sent, want none: a goal Pantech paused is never asked to resume", n)
 	}
 }
