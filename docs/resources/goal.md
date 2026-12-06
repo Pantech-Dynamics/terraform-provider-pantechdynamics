@@ -70,7 +70,7 @@ resource "pantechdynamics_goal" "old_storage" {
 - `created_by` (String) The member who created the goal; changes made without asking run as them.
 - `id` (String) The goal's id, starting with goal_.
 - `paused_action` (String) The permission the creator lost, for creator_lacks_permission; null otherwise.
-- `paused_reason` (String) Why the goal is paused: "paused_by_member", "creator_not_member" or "creator_lacks_permission"; null while it is active.
+- `paused_reason` (String) Why the goal is paused: "paused_by_member", "creator_not_member", "creator_lacks_permission" or "paused_by_pantech" (only Pantech support resumes it); null while it is active.
 - `version` (Number) The goal's version; it grows with every change.
 
 <a id="nestedatt--template"></a>

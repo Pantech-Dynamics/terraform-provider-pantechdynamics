@@ -97,7 +97,7 @@ func (r *Resource) Schema(_ context.Context, _ resource.SchemaRequest, resp *res
 				Validators: []validator.String{resourcekit.OneOf(statuses...)},
 			},
 			"paused_reason": schema.StringAttribute{
-				Description: "Why the goal is paused: \"paused_by_member\", \"creator_not_member\" or \"creator_lacks_permission\"; null while it is active.",
+				Description: "Why the goal is paused: \"paused_by_member\", \"creator_not_member\", \"creator_lacks_permission\" or \"paused_by_pantech\" (only Pantech support resumes it); null while it is active.",
 				Computed:    true,
 			},
 			"paused_action": schema.StringAttribute{
@@ -448,4 +448,5 @@ var hints = map[string]string{
 	"GOAL_MODE_CREATOR_ONLY": "Only the goal's creator can let it run changes without asking (allow_low_risk, allow_all). Anyone who may update it can set ask_every_change.",
 	"ACCESS_DENIED":          "Your access policies do not allow this goals action, or a permission the goal's kind uses (instances:Stop, instances:Start, instances:Resize, volumes:Delete or snapshots:Delete). The detail names it.",
 	"GOALS_UNAVAILABLE":      "Goals are not available right now. Try again later.",
+	"GOAL_PAUSED_BY_PANTECH": "Pantech paused this goal, and only Pantech support resumes it. Leave status out, or set it to \"paused\", until then.",
 }

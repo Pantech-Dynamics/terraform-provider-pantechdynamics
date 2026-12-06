@@ -82,7 +82,7 @@ func (d *DataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp 
 					"kind":          str("\"stop_on_schedule\", \"rightsize\", \"stop_idle\" or \"cleanup_storage\"."),
 					"approval_mode": str("\"ask_every_change\", \"allow_low_risk\" or \"allow_all\"."),
 					"status":        str("\"active\" or \"paused\"."),
-					"paused_reason": str("Why it is paused: \"paused_by_member\", \"creator_not_member\" or \"creator_lacks_permission\"; null while active."),
+					"paused_reason": str("Why it is paused: \"paused_by_member\", \"creator_not_member\", \"creator_lacks_permission\" or \"paused_by_pantech\"; null while active."),
 					"paused_action": str("The permission the creator lost, for creator_lacks_permission."),
 					"created_by":    str("The member who created it; changes made without asking run as them."),
 					"created_at":    str("When it was created, in RFC 3339 UTC."),

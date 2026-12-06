@@ -48,7 +48,7 @@ Read-Only:
 - `kind` (String) "stop_on_schedule", "rightsize", "stop_idle" or "cleanup_storage".
 - `name` (String) The goal's name.
 - `paused_action` (String) The permission the creator lost, for creator_lacks_permission.
-- `paused_reason` (String) Why it is paused: "paused_by_member", "creator_not_member" or "creator_lacks_permission"; null while active.
+- `paused_reason` (String) Why it is paused: "paused_by_member", "creator_not_member", "creator_lacks_permission" or "paused_by_pantech"; null while active.
 - `status` (String) "active" or "paused".
 - `template` (Attributes) What the goal covers. A field its kind does not take is null. (see [below for nested schema](#nestedatt--goals--template))
 - `version` (Number) The goal's version.
