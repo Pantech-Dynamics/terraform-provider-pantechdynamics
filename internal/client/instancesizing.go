@@ -13,6 +13,9 @@ const (
 	SizeTooSmall      = "too_small"
 	SizeTooBig        = "too_big"
 	SizeNotEnoughData = "not_enough_data"
+	// SizeIdle: the instance did almost nothing for a week. No plan is
+	// suggested, and nothing is ever stopped for you.
+	SizeIdle = "idle"
 )
 
 // How a suggested plan is reached.
@@ -24,16 +27,19 @@ const (
 // InstanceSizing is what an instance costs, how much of its plan it uses and
 // whether the plan fits. Prices are before VAT, and nil when there is none.
 type InstanceSizing struct {
-	InstanceID   string          `json:"instance_id"`
-	Plan         SizingPlan      `json:"plan"`
-	MonthlyPrice *Money          `json:"monthly_price"`
-	MonthToDate  *Money          `json:"month_to_date"`
-	Usage        SizingUsage     `json:"usage"`
-	Verdict      string          `json:"verdict"`
-	Reason       string          `json:"reason"`
-	Suggestion   *SizeSuggestion `json:"suggestion"`
-	Source       string          `json:"source"`
-	AsOf         *time.Time      `json:"as_of"`
+	InstanceID   string      `json:"instance_id"`
+	Plan         SizingPlan  `json:"plan"`
+	MonthlyPrice *Money      `json:"monthly_price"`
+	MonthToDate  *Money      `json:"month_to_date"`
+	Usage        SizingUsage `json:"usage"`
+	Verdict      string      `json:"verdict"`
+	Reason       string      `json:"reason"`
+	// PartnerRecommendation is true when our sizing partner's recommendation
+	// produced or agreed with the advice. The advice only names Pantech plans.
+	PartnerRecommendation bool            `json:"partner_recommendation"`
+	Suggestion            *SizeSuggestion `json:"suggestion"`
+	Source                string          `json:"source"`
+	AsOf                  *time.Time      `json:"as_of"`
 }
 
 // SizingPlan names a plan.

@@ -65,6 +65,19 @@ func TestGetInstanceSizing(t *testing.T) {
 		}
 	})
 
+	t.Run("idle with a partner recommendation", func(t *testing.T) {
+		c, _ := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"instance_id":"vm_1","plan":{"id":"plan_2","name":"Starter"},"monthly_price":null,"month_to_date":null,"usage":{"window_days":7,"cpu_avg_percent":0.4,"cpu_p95_percent":1,"memory_avg_percent":9,"memory_p95_percent":10,"disk_used_percent":12},"verdict":"idle","reason":"Almost nothing for a week.","partner_recommendation":true,"suggestion":null,"source":"measured_in_vm","as_of":"2026-12-04T10:00:00Z"}`))
+		})
+		got, err := c.GetInstanceSizing(ctx, "vm_1")
+		if err != nil {
+			t.Fatalf("GetInstanceSizing: %v", err)
+		}
+		if got.Verdict != SizeIdle || !got.PartnerRecommendation || got.Suggestion != nil {
+			t.Fatalf("got = %+v", got)
+		}
+	})
+
 	t.Run("not found", func(t *testing.T) {
 		c, _ := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
