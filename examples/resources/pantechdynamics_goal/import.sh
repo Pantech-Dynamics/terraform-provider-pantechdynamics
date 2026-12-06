@@ -1,0 +1,1 @@
+terraform import pantechdynamics_goal.dev_nights goal_01JEXAMPLE
