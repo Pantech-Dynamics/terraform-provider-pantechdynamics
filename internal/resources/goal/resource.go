@@ -477,4 +477,5 @@ var hints = map[string]string{
 	"GOALS_UNAVAILABLE":      "Goals are not available right now. Try again later.",
 	"GOAL_PAUSED_BY_PANTECH": "Pantech paused this goal, and only Pantech support resumes it. Leave status out, or set it to \"paused\", until then.",
 	"CONFLICT":               "The goal changed while this was asked for. Run terraform plan again.",
+	"INSUFFICIENT_SCOPE":     "Goals need an API key with the write scope; an AI app's key also needs its delete scope to delete a goal.",
 }
