@@ -31,6 +31,7 @@ type fakeAPI struct {
 func newFake() *fakeAPI {
 	return &fakeAPI{policies: map[string]client.IAMPolicy{}, catalogue: []client.IAMAction{
 		{Action: "instances:Read"}, {Action: "instances:Start"}, {Action: "instances:Stop"}, {Action: "instances:Delete"}, {Action: "dns:Read"},
+		{Action: "goals:Read"}, {Action: "goals:Create"}, {Action: "goals:Update"}, {Action: "goals:Delete"}, {Action: "goals:Approve"},
 	}}
 }
 
@@ -310,7 +311,8 @@ func TestValidateConfig(t *testing.T) {
 func TestModifyPlanChecksTheCatalogue(t *testing.T) {
 	api := newFake()
 	s := testSchema(t)
-	for actions, wantErr := range map[string]bool{"instances:Stop": false, "instances:*": false, "*:Read": false, "instances:Explode": true, "volumes:*": true} {
+	for actions, wantErr := range map[string]bool{"instances:Stop": false, "instances:*": false, "*:Read": false, "instances:Explode": true, "volumes:*": true,
+		"goals:Approve": false, "goals:*": false, "goals:Approves": true} {
 		plan := planWith(s, UnknownStr(), blocks(s, block(s, []string{actions})), UnknownStr())
 		resp := &resource.ModifyPlanResponse{Plan: plan}
 		(&Resource{api: api}).ModifyPlan(Ctx, resource.ModifyPlanRequest{Plan: plan, State: EmptyState(s)}, resp)

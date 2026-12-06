@@ -45,7 +45,7 @@ output "read_only_statements" {
 
 Read-Only:
 
-- `actions` (Set of String) 1 to 50 actions, such as "instances:Stop", or wildcards in the service or the verb: "instances:*", "*:Read", "*". The pantechdynamics_iam_actions data source lists every action.
+- `actions` (Set of String) 1 to 50 actions, such as "instances:Stop" or "goals:Approve", or wildcards in the service or the verb: "instances:*", "goals:*", "*:Read", "*". The pantechdynamics_iam_actions data source lists every action.
 - `conditions` (Attributes) Conditions that must all hold for the statement to apply. Leave it out for none. (see [below for nested schema](#nestedatt--statements--conditions))
 - `effect` (String) "allow" or "deny". A matching deny always wins, for admins and members alike; owners are never limited by a policy.
 - `resources` (Set of String) 1 to 50 resources: "*", a resource id such as "vm_01JD...", or "name:<pattern>" matched against the resource's name ("*" any run of characters, "?" one character, case-insensitive), such as "name:staging-*".
