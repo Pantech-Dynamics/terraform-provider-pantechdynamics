@@ -17,6 +17,7 @@ import (
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/dnsrecords"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/domaintlds"
 	dsdynamicip "github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/dynamicip"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/goals"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/iam"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/images"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/instanceaccess"
@@ -25,6 +26,7 @@ import (
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/lookups"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/plans"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/regions"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/resourcemap"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/sharedbuckets"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/webhookeventtypes"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/accesspolicy"
@@ -50,6 +52,7 @@ import (
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/functionkey"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/functionschedule"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/functionsecret"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/goal"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/instance"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/kubernetesaddon"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/kubernetescluster"
@@ -272,6 +275,7 @@ func (p *PantechDynamicsProvider) Resources(_ context.Context) []func() resource
 		functionkey.New,
 		functionschedule.New,
 		functionsecret.New,
+		goal.New,
 	}
 }
 
@@ -287,6 +291,8 @@ func (p *PantechDynamicsProvider) EphemeralResources(_ context.Context) []func()
 func (p *PantechDynamicsProvider) DataSources(_ context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		dsbucket.New,
+		goals.New,
+		resourcemap.New,
 		certificates.New,
 		certificates.NewExport,
 		containerrepositories.New,

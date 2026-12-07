@@ -139,6 +139,19 @@ func TestRead(t *testing.T) {
 		}
 	})
 
+	t.Run("idle with a partner recommendation", func(t *testing.T) {
+		api := &fakeAPI{items: map[string]client.InstanceSizing{
+			"vm_3": {InstanceID: "vm_3", Verdict: client.SizeIdle, Reason: "Almost nothing for a week.", PartnerRecommendation: true, Source: "measured_in_vm"},
+		}}
+		m := readModel(t, api, "vm_3")
+		if m.Verdict.ValueString() != "idle" || !m.Partner.ValueBool() || m.Suggestion != nil {
+			t.Fatalf("model = %+v", m)
+		}
+		if m := readModel(t, &fakeAPI{items: map[string]client.InstanceSizing{"vm_4": {InstanceID: "vm_4", Verdict: client.SizeRight}}}, "vm_4"); m.Partner.ValueBool() || m.Partner.IsNull() {
+			t.Fatalf("partner_recommendation must be false, not null: %+v", m.Partner)
+		}
+	})
+
 	t.Run("not found gives hint", func(t *testing.T) {
 		resp := read(t, &DataSource{api: &fakeAPI{items: map[string]client.InstanceSizing{}}}, "vm_9")
 		if !resp.Diagnostics.HasError() {

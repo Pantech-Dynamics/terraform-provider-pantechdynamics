@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 0.15.0 (2026-12-06)
+
+FEATURES:
+
+- **New resource:** `pantechdynamics_goal`, a goal for which Pantech proposes changes every 15 minutes, each with its monthly effect and risk: stop instances on a schedule (`stop_on_schedule`), right-size (`rightsize`), stop idle instances (`stop_idle`) or remove old volumes and snapshots (`cleanup_storage`). Nothing changes until a person approves a proposal, unless `approval_mode` (`ask_every_change` by default, `allow_low_risk`, `allow_all`) lets some run without asking; a delete always needs a person. `status` pauses and resumes it in place, as does `approval_mode`; a change to `name`, `kind` or `template` replaces it. The template is checked against the kind at plan time. Import by id. A goal Pantech paused (`paused_by_pantech`) is resumed only by Pantech support: the provider never asks the API to resume it, a plan that sets `status = "active"` on it is refused with a clear error before anything is sent, and leaving `status` out or setting `"paused"` plans nothing. Needs `goals:Create`, `goals:Update` and `goals:Delete`.
+- **New data source:** `pantechdynamics_goals`, the organization's goals with what each covers, its approval mode and why it is paused. Needs `goals:Read`.
+- **New data source:** `pantechdynamics_resource_map`, everything the organization runs (instances, volumes, networks, subnets, public IPs, load balancers, databases, buckets, Kubernetes clusters, functions) with what each has cost this month so far, and how they connect: configured links and the traffic measured between your own instances over the last 24 hours. Kinds that could not be read in time are named in `partial`. Needs `instances:Read`, and `billing:Read` for costs.
+
+ENHANCEMENTS:
+
+- `pantechdynamics_instance_sizing`: new read-only `partner_recommendation`, true when our sizing partner's recommendation produced or agreed with the advice, and the `idle` verdict for an instance that did almost nothing for a week (no plan is suggested, and nothing is stopped for you).
+- Access policies: the `goals:Read`, `goals:Create`, `goals:Update`, `goals:Delete` and `goals:Approve` actions, and `goals:*`, in the examples of the actions' description and the validation tests.
+
 ## 0.14.0 (2026-12-04)
 
 FEATURES:

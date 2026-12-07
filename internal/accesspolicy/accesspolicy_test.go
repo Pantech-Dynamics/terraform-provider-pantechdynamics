@@ -28,6 +28,7 @@ func TestValidate(t *testing.T) {
 		wantMsg    string
 	}{
 		{"valid", []client.PolicyStatement{stmt("allow", []string{"instances:Stop", "*:Read", "instances:*", "*"}, []string{"*", "vm_01JD", "name:staging-*"})}, "", ""},
+		{"goals actions", []client.PolicyStatement{stmt("allow", []string{"goals:Read", "goals:Create", "goals:Update", "goals:Delete", "goals:Approve", "goals:*"}, []string{"*"})}, "", ""},
 		{"no statements", nil, "", "1 to 20 statements"},
 		{"too many", many, "", "1 to 20 statements"},
 		{"bad effect", []client.PolicyStatement{stmt("Allow", []string{"*"}, []string{"*"})}, "effect", `"allow" or "deny"`},
@@ -129,6 +130,9 @@ func TestMatchesAction(t *testing.T) {
 		{"instances:St*", "instances:Stop", true},
 		{"instances:Stop", "instances:Start", false},
 		{"inst*:Stop", "instances:Stop", true},
+		{"goals:*", "goals:Approve", true},
+		{"*:Read", "goals:Read", true},
+		{"goals:Approve", "goals:Delete", false},
 	} {
 		if got := MatchesAction(tt.pattern, tt.action); got != tt.want {
 			t.Errorf("MatchesAction(%q, %q) = %v", tt.pattern, tt.action, got)
