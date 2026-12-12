@@ -36,8 +36,13 @@ type model struct {
 	Hostname          types.String   `tfsdk:"hostname"`
 	PrivateIP         types.String   `tfsdk:"private_ip"`
 	StorageGB         types.Int64    `tfsdk:"storage_gb"`
-	DataVolumeSizeGB  types.Int64    `tfsdk:"data_volume_size_gb"`
-	ObservedState     types.String   `tfsdk:"observed_state"`
+	DataVolumeSizeGB   types.Int64    `tfsdk:"data_volume_size_gb"`
+	SourceSnapshotID   types.String   `tfsdk:"source_snapshot_id"`
+	FinalSnapshotName  types.String   `tfsdk:"final_snapshot_name"`
+	TLSRequired        types.Bool     `tfsdk:"tls_required"`
+	DeletionProtection types.Bool     `tfsdk:"deletion_protection"`
+	Tags               types.Map      `tfsdk:"tags"`
+	ObservedState      types.String   `tfsdk:"observed_state"`
 	FailureCode       types.String   `tfsdk:"failure_code"`
 	CreatedAt         types.String   `tfsdk:"created_at"`
 	UpdatedAt         types.String   `tfsdk:"updated_at"`
@@ -83,9 +88,10 @@ func toCreateRequest(ctx context.Context, plan model, password string) (client.C
 		PlanSlug:      plan.PlanSlug.ValueString(),
 		ZoneID:        plan.ZoneID.ValueString(),
 		SubnetID:      knownString(plan.SubnetID),
-		AdminUsername: knownString(plan.AdminUsername),
-		Password:      password,
-		StorageGB:     resourcekit.IntPtr(plan.StorageGB),
+		AdminUsername:    knownString(plan.AdminUsername),
+		Password:         password,
+		SourceSnapshotID: knownString(plan.SourceSnapshotID),
+		StorageGB:        resourcekit.IntPtr(plan.StorageGB),
 	}
 	if plan.AccessRules.IsNull() || plan.AccessRules.IsUnknown() {
 		return req, nil
@@ -151,8 +157,13 @@ func fromAPIResponse(prev model, db *client.Database) (model, diag.Diagnostics) 
 		Hostname:          resourcekit.OptionalString(db.Hostname),
 		PrivateIP:         resourcekit.OptionalString(db.PrivateIP),
 		StorageGB:         types.Int64Value(storageOf(db)),
-		DataVolumeSizeGB:  types.Int64Value(db.DataVolumeSizeGB),
-		ObservedState:     types.StringValue(db.ObservedState),
+		DataVolumeSizeGB:   types.Int64Value(db.DataVolumeSizeGB),
+		SourceSnapshotID:   prev.SourceSnapshotID,
+		FinalSnapshotName:  prev.FinalSnapshotName,
+		TLSRequired:        types.BoolValue(db.TLSRequired),
+		DeletionProtection: types.BoolValue(db.DeletionProtection),
+		Tags:               tagsFromAPI(ctx, db.Tags, &diags),
+		ObservedState:      types.StringValue(db.ObservedState),
 		FailureCode:       resourcekit.OptionalString(db.FailureCode),
 		CreatedAt:         resourcekit.Timestamp(db.CreatedAt),
 		UpdatedAt:         resourcekit.Timestamp(db.UpdatedAt),
@@ -187,6 +198,13 @@ func pendingModel(plan model, id, adminUsername string) model {
 		m.StorageGB = types.Int64Null()
 	}
 	m.DataVolumeSizeGB = types.Int64Null()
+	m.TLSRequired = types.BoolNull()
+	if m.DeletionProtection.IsUnknown() {
+		m.DeletionProtection = types.BoolValue(false)
+	}
+	if m.Tags.IsUnknown() {
+		m.Tags = types.MapNull(types.StringType)
+	}
 	m.ObservedState = types.StringNull()
 	m.FailureCode = types.StringNull()
 	m.CreatedAt = types.StringNull()
@@ -254,4 +272,22 @@ func nullIfUnknown(v types.String) types.String {
 		return types.StringNull()
 	}
 	return v
+}
+
+func tagsFromAPI(ctx context.Context, in map[string]string, diags *diag.Diagnostics) types.Map {
+	if in == nil {
+		in = map[string]string{}
+	}
+	m, d := types.MapValueFrom(ctx, types.StringType, in)
+	diags.Append(d...)
+	return m
+}
+
+func knownTags(ctx context.Context, m types.Map) (map[string]string, diag.Diagnostics) {
+	out := map[string]string{}
+	if m.IsNull() || m.IsUnknown() {
+		return out, nil
+	}
+	diags := m.ElementsAs(ctx, &out, false)
+	return out, diags
 }

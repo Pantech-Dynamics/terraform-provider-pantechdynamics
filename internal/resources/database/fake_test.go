@@ -152,6 +152,37 @@ func (f *fakeAPI) DeleteDatabase(_ context.Context, id string) (*client.Operatio
 	return &client.OperationReference{OperationID: "op_del", ResourceID: id}, nil
 }
 
+func (f *fakeAPI) DeleteDatabaseWithFinalSnapshot(ctx context.Context, id, _ string) (*client.OperationReference, error) {
+	return f.DeleteDatabase(ctx, id)
+}
+
+func (f *fakeAPI) UpdateDatabase(_ context.Context, id string, req client.UpdateDatabaseRequest) (*client.Database, error) {
+	db := f.find(id)
+	if db == nil {
+		return nil, fmt.Errorf("updating: %w", client.ErrNotFound)
+	}
+	if req.Name != nil {
+		db.Name = *req.Name
+	}
+	if req.DeletionProtection != nil {
+		db.DeletionProtection = *req.DeletionProtection
+	}
+	if req.Tags != nil {
+		db.Tags = *req.Tags
+	}
+	cp := *db
+	return &cp, nil
+}
+
+func (f *fakeAPI) ResizeDatabasePlan(_ context.Context, id, planSlug string) (*client.OperationReference, error) {
+	db := f.find(id)
+	if db == nil {
+		return nil, fmt.Errorf("resizing: %w", client.ErrNotFound)
+	}
+	db.PlanID = planSlug
+	return &client.OperationReference{OperationID: "op_resize", ResourceID: id}, nil
+}
+
 func (f *fakeAPI) StartDatabase(_ context.Context, id string) (*client.OperationReference, error) {
 	f.starts++
 	f.actionOrder = append(f.actionOrder, "start")

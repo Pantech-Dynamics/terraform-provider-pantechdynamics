@@ -42,6 +42,9 @@ type databaseAPI interface {
 	GetDatabase(ctx context.Context, id string) (*client.Database, error)
 	ListDatabases(ctx context.Context) ([]client.Database, error)
 	DeleteDatabase(ctx context.Context, id string) (*client.OperationReference, error)
+	DeleteDatabaseWithFinalSnapshot(ctx context.Context, id, finalSnapshotName string) (*client.OperationReference, error)
+	UpdateDatabase(ctx context.Context, id string, req client.UpdateDatabaseRequest) (*client.Database, error)
+	ResizeDatabasePlan(ctx context.Context, id, planSlug string) (*client.OperationReference, error)
 	StartDatabase(ctx context.Context, id string) (*client.OperationReference, error)
 	StopDatabase(ctx context.Context, id string) (*client.OperationReference, error)
 	ReplaceDatabaseAccessRules(ctx context.Context, id string, cidrs []string) (*client.OperationReference, error)
@@ -89,10 +92,9 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				PlanModifiers: keep,
 			},
 			"name": schema.StringAttribute{
-				Description:   "Name of the database, 1 to 255 characters, unique in the account. Changing it replaces the database.",
-				Required:      true,
-				PlanModifiers: replace,
-				Validators:    []validator.String{resourcekit.NameLength("database", 255)},
+				Description: "Name of the database, 1 to 255 characters, unique in the account. Can be updated in place.",
+				Required:    true,
+				Validators:  []validator.String{resourcekit.NameLength("database", 255)},
 			},
 			"engine": schema.StringAttribute{
 				Description:   "Database engine: \"postgresql\", \"mysql\" or \"mariadb\". See the pantechdynamics_database_engines data source. Changing it replaces the database.",
@@ -106,13 +108,8 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				PlanModifiers: replace,
 			},
 			"plan_slug": schema.StringAttribute{
-				Description: "Plan that sizes the database (vCPU, memory, and the plan's disk_gb as the data volume), from the pantechdynamics_plans data source. The database is billed as an instance of this plan with no public address. The API reports the plan only by id, so a change made outside Terraform is not detected, and after an import this holds no value and is not compared. Changing it replaces the database.",
+				Description: "Plan that sizes the database (vCPU, memory, and the plan's disk_gb as the data volume), from the pantechdynamics_plans data source. Changing it vertically resizes the database in place.",
 				Required:    true,
-				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIf(
-					replaceUnlessImported,
-					"Replaces the database when the plan changes, but not when the state holds none (after an import).",
-					"Replaces the database when the plan changes, but not when the state holds none (after an import).",
-				)},
 			},
 			"zone_id": schema.StringAttribute{
 				Description:   "Zone to create the database in, for example \"af-abj-2\" (a VPC zone, which needs subnet_id) or \"af-abj-1\" (a standard zone, which takes no subnet_id). See the pantechdynamics_regions data source. Changing it replaces the database.",
@@ -124,6 +121,31 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Optional:      true,
 				PlanModifiers: replace,
 				Validators:    []validator.String{resourcekit.IDPrefix("subnet", "snet_")},
+			},
+			"source_snapshot_id": schema.StringAttribute{
+				Description:   "Optional database snapshot id (snap_...) to restore the data volume from at creation. Changing it replaces the database.",
+				Optional:      true,
+				PlanModifiers: replace,
+				Validators:    []validator.String{resourcekit.IDPrefix("snapshot", "snap_")},
+			},
+			"final_snapshot_name": schema.StringAttribute{
+				Description: "Optional name for a retained final snapshot taken immediately before deleting the database.",
+				Optional:    true,
+			},
+			"tls_required": schema.BoolAttribute{
+				Description: "True when the database enforces verified TLS 1.2+ and refuses plaintext connections.",
+				Computed:    true,
+			},
+			"deletion_protection": schema.BoolAttribute{
+				Description: "When true, server-side deletion protection blocks deleting this database until set to false.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"tags": schema.MapAttribute{
+				Description: "Customer-defined key-value tags (at most 20 pairs). Updated in place.",
+				ElementType: types.StringType,
+				Optional:    true,
+				Computed:    true,
 			},
 			"admin_username": schema.StringAttribute{
 				Description:   "Admin login to connect with: 3 to 32 lowercase letters, digits or underscores, starting with a letter. Reserved names are refused: root, postgres, public, none, all, user, sys, system, replication, current_user, current_role and session_user, and any name starting with pg_, mysql, mariadb or pantech. Defaults to \"dbadmin\". It is not a superuser: on PostgreSQL and MySQL it can create further users and databases; on MariaDB it is the only login. Changing it replaces the database.",
@@ -391,6 +413,47 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 	passwordChanged := !plan.PasswordWOVersion.IsNull() && !plan.PasswordWOVersion.Equal(state.PasswordWOVersion)
 	storageGrows := !plan.StorageGB.IsNull() && !plan.StorageGB.IsUnknown() &&
 		(state.StorageGB.IsNull() || plan.StorageGB.ValueInt64() > state.StorageGB.ValueInt64())
+	nameChanged := !plan.Name.IsUnknown() && !plan.Name.Equal(state.Name)
+	protectionChanged := !plan.DeletionProtection.IsUnknown() && !plan.DeletionProtection.Equal(state.DeletionProtection)
+	tagsChanged := !plan.Tags.IsUnknown() && !plan.Tags.Equal(state.Tags)
+	planChanged := !plan.PlanSlug.IsUnknown() && !state.PlanSlug.IsNull() && !plan.PlanSlug.Equal(state.PlanSlug)
+
+	if nameChanged || protectionChanged || tagsChanged {
+		var upd client.UpdateDatabaseRequest
+		if nameChanged {
+			n := plan.Name.ValueString()
+			upd.Name = &n
+		}
+		if protectionChanged {
+			dp := plan.DeletionProtection.ValueBool()
+			upd.DeletionProtection = &dp
+		}
+		if tagsChanged {
+			t, diags := knownTags(ctx, plan.Tags)
+			resp.Diagnostics.Append(diags...)
+			if resp.Diagnostics.HasError() {
+				return
+			}
+			upd.Tags = &t
+		}
+		if _, err := r.api.UpdateDatabase(ctx, id, upd); err != nil {
+			addUpdateError(&resp.Diagnostics, "Error updating database settings", id, err)
+			return
+		}
+	}
+	if planChanged {
+		ref, err := r.api.ResizeDatabasePlan(ctx, id, plan.PlanSlug.ValueString())
+		if err != nil {
+			addUpdateError(&resp.Diagnostics, "Error resizing the database plan", id, err)
+			r.refresh(ctx, state, id, &resp.State, &resp.Diagnostics)
+			return
+		}
+		if err := r.api.WaitForOperation(ctx, ref.OperationID, r.hasObservedState(id, state.ObservedState.ValueString())); err != nil {
+			addUpdateError(&resp.Diagnostics, "Error waiting for database resize", id, err)
+			r.refresh(ctx, state, id, &resp.State, &resp.Diagnostics)
+			return
+		}
+	}
 
 	var password string
 	if passwordChanged {
@@ -456,7 +519,15 @@ func (r *Resource) Delete(ctx context.Context, req resource.DeleteRequest, resp 
 	defer cancel()
 
 	id := state.ID.ValueString()
-	ref, err := r.api.DeleteDatabase(ctx, id)
+	var (
+		ref *client.OperationReference
+		err error
+	)
+	if fs := knownString(state.FinalSnapshotName); fs != "" {
+		ref, err = r.api.DeleteDatabaseWithFinalSnapshot(ctx, id, fs)
+	} else {
+		ref, err = r.api.DeleteDatabase(ctx, id)
+	}
 	if errors.Is(err, client.ErrNotFound) {
 		return
 	}
