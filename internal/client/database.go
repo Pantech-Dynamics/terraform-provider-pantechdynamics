@@ -163,8 +163,16 @@ type Database struct {
 	CustomPort                *int64                             `json:"custom_port"`
 	PubliclyAccessible        bool                               `json:"publicly_accessible"`
 	PublicEndpoint            *string                            `json:"public_endpoint"`
-	IPv6Enabled               bool                               `json:"ipv6_enabled"`
-	PrivateLinkEnabled        bool                               `json:"private_link_enabled"`
+	IPv6Enabled                      bool                               `json:"ipv6_enabled"`
+	PrivateLinkEnabled               bool                               `json:"private_link_enabled"`
+	ParameterGroupID                 *string                            `json:"parameter_group_id"`
+	PendingReboot                    bool                               `json:"pending_reboot"`
+	PerformanceInsightsEnabled       bool                               `json:"performance_insights_enabled"`
+	PerformanceInsightsRetentionDays int64                              `json:"performance_insights_retention_days"`
+	AuditLoggingEnabled              bool                               `json:"audit_logging_enabled"`
+	IAMAuthEnabled                   bool                               `json:"iam_auth_enabled"`
+	BackupReplicationRegion          *string                            `json:"backup_replication_region"`
+	AutoPauseMinutes                 int64                              `json:"auto_pause_minutes"`
 }
 
 // CreateDatabaseRequest orders a database. AccessRules nil means the zone's
@@ -209,8 +217,15 @@ type CreateDatabaseRequest struct {
 	ProvisionedIOPS           *int64 `json:"provisioned_iops,omitempty"`
 	CustomPort                *int64 `json:"custom_port,omitempty"`
 	PubliclyAccessible        *bool  `json:"publicly_accessible,omitempty"`
-	IPv6Enabled               *bool  `json:"ipv6_enabled,omitempty"`
-	PrivateLinkEnabled        *bool  `json:"private_link_enabled,omitempty"`
+	IPv6Enabled                      *bool  `json:"ipv6_enabled,omitempty"`
+	PrivateLinkEnabled               *bool  `json:"private_link_enabled,omitempty"`
+	ParameterGroupID                 string `json:"parameter_group_id,omitempty"`
+	PerformanceInsightsEnabled       *bool  `json:"performance_insights_enabled,omitempty"`
+	PerformanceInsightsRetentionDays *int64 `json:"performance_insights_retention_days,omitempty"`
+	AuditLoggingEnabled              *bool  `json:"audit_logging_enabled,omitempty"`
+	IAMAuthEnabled                   *bool  `json:"iam_auth_enabled,omitempty"`
+	BackupReplicationRegion          string `json:"backup_replication_region,omitempty"`
+	AutoPauseMinutes                 *int64 `json:"auto_pause_minutes,omitempty"`
 }
 
 // DatabaseOrderReference is the 202 body of a database create. Password is set
@@ -491,8 +506,15 @@ type UpdateDatabaseRequest struct {
 	MaxStorageGB              *int64             `json:"max_storage_gb,omitempty"`
 	StorageTier               *string            `json:"storage_tier,omitempty"`
 	ProvisionedIOPS           *int64             `json:"provisioned_iops,omitempty"`
-	PubliclyAccessible        *bool              `json:"publicly_accessible,omitempty"`
-	PrivateLinkEnabled        *bool              `json:"private_link_enabled,omitempty"`
+	PubliclyAccessible               *bool              `json:"publicly_accessible,omitempty"`
+	PrivateLinkEnabled               *bool              `json:"private_link_enabled,omitempty"`
+	ParameterGroupID                 *string            `json:"parameter_group_id,omitempty"`
+	PerformanceInsightsEnabled       *bool              `json:"performance_insights_enabled,omitempty"`
+	PerformanceInsightsRetentionDays *int64             `json:"performance_insights_retention_days,omitempty"`
+	AuditLoggingEnabled              *bool              `json:"audit_logging_enabled,omitempty"`
+	IAMAuthEnabled                   *bool              `json:"iam_auth_enabled,omitempty"`
+	BackupReplicationRegion          *string            `json:"backup_replication_region,omitempty"`
+	AutoPauseMinutes                 *int64             `json:"auto_pause_minutes,omitempty"`
 }
 
 // GetDatabaseCACertificate returns the PEM-encoded managed database root CA.

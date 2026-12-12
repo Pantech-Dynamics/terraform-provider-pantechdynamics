@@ -319,6 +319,45 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Optional:    true,
 				Computed:    true,
 			},
+			"parameter_group_id": schema.StringAttribute{
+				Description: "Optional parameter group id (dbpg_...) attached to this database. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"pending_reboot": schema.BoolAttribute{
+				Description: "True when static parameter changes require a reboot to take effect.",
+				Computed:    true,
+			},
+			"performance_insights_enabled": schema.BoolAttribute{
+				Description: "Enable Performance Insights query telemetry. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"performance_insights_retention_days": schema.Int64Attribute{
+				Description: "Retention period in days for Performance Insights data. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"audit_logging_enabled": schema.BoolAttribute{
+				Description: "Enable database engine audit logging. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"iam_auth_enabled": schema.BoolAttribute{
+				Description: "Enable short-lived IAM token authentication. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"backup_replication_region": schema.StringAttribute{
+				Description: "Optional secondary region for cross-region backup replication. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"auto_pause_minutes": schema.Int64Attribute{
+				Description: "Minutes of inactivity before auto-pausing (0 disables auto-pause). Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
 			"admin_username": schema.StringAttribute{
 				Description:   "Admin login to connect with: 3 to 32 lowercase letters, digits or underscores, starting with a letter. Reserved names are refused: root, postgres, public, none, all, user, sys, system, replication, current_user, current_role and session_user, and any name starting with pg_, mysql, mariadb or pantech. Defaults to \"dbadmin\". It is not a superuser: on PostgreSQL and MySQL it can create further users and databases; on MariaDB it is the only login. Changing it replaces the database.",
 				Optional:      true,
@@ -600,9 +639,16 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 	iopsChanged := !plan.ProvisionedIOPS.IsUnknown() && !plan.ProvisionedIOPS.Equal(state.ProvisionedIOPS)
 	publicChanged := !plan.PubliclyAccessible.IsUnknown() && !plan.PubliclyAccessible.Equal(state.PubliclyAccessible)
 	privateLinkChanged := !plan.PrivateLinkEnabled.IsUnknown() && !plan.PrivateLinkEnabled.Equal(state.PrivateLinkEnabled)
+	paramGroupChanged := !plan.ParameterGroupID.IsUnknown() && !plan.ParameterGroupID.Equal(state.ParameterGroupID)
+	piChanged := !plan.PerformanceInsightsEnabled.IsUnknown() && !plan.PerformanceInsightsEnabled.Equal(state.PerformanceInsightsEnabled)
+	piRetChanged := !plan.PerformanceInsightsRetentionDays.IsUnknown() && !plan.PerformanceInsightsRetentionDays.Equal(state.PerformanceInsightsRetentionDays)
+	auditChanged := !plan.AuditLoggingEnabled.IsUnknown() && !plan.AuditLoggingEnabled.Equal(state.AuditLoggingEnabled)
+	iamChanged := !plan.IAMAuthEnabled.IsUnknown() && !plan.IAMAuthEnabled.Equal(state.IAMAuthEnabled)
+	drRegionChanged := !plan.BackupReplicationRegion.IsUnknown() && !plan.BackupReplicationRegion.Equal(state.BackupReplicationRegion)
+	autoPauseChanged := !plan.AutoPauseMinutes.IsUnknown() && !plan.AutoPauseMinutes.Equal(state.AutoPauseMinutes)
 	planChanged := !plan.PlanSlug.IsUnknown() && !state.PlanSlug.IsNull() && !plan.PlanSlug.Equal(state.PlanSlug)
 
-	if nameChanged || protectionChanged || tagsChanged || maintDayChanged || maintHourChanged || autoMinorChanged || backupHourChanged || backupRetChanged || pitrChanged || autoscaleChanged || maxStorageChanged || tierChanged || iopsChanged || publicChanged || privateLinkChanged {
+	if nameChanged || protectionChanged || tagsChanged || maintDayChanged || maintHourChanged || autoMinorChanged || backupHourChanged || backupRetChanged || pitrChanged || autoscaleChanged || maxStorageChanged || tierChanged || iopsChanged || publicChanged || privateLinkChanged || paramGroupChanged || piChanged || piRetChanged || auditChanged || iamChanged || drRegionChanged || autoPauseChanged {
 		var upd client.UpdateDatabaseRequest
 		if nameChanged {
 			n := plan.Name.ValueString()
@@ -665,6 +711,32 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 		if privateLinkChanged {
 			v := plan.PrivateLinkEnabled.ValueBool()
 			upd.PrivateLinkEnabled = &v
+		}
+		if paramGroupChanged {
+			v := plan.ParameterGroupID.ValueString()
+			upd.ParameterGroupID = &v
+		}
+		if piChanged {
+			v := plan.PerformanceInsightsEnabled.ValueBool()
+			upd.PerformanceInsightsEnabled = &v
+		}
+		if piRetChanged {
+			upd.PerformanceInsightsRetentionDays = resourcekit.IntPtr(plan.PerformanceInsightsRetentionDays)
+		}
+		if auditChanged {
+			v := plan.AuditLoggingEnabled.ValueBool()
+			upd.AuditLoggingEnabled = &v
+		}
+		if iamChanged {
+			v := plan.IAMAuthEnabled.ValueBool()
+			upd.IAMAuthEnabled = &v
+		}
+		if drRegionChanged {
+			v := plan.BackupReplicationRegion.ValueString()
+			upd.BackupReplicationRegion = &v
+		}
+		if autoPauseChanged {
+			upd.AutoPauseMinutes = resourcekit.IntPtr(plan.AutoPauseMinutes)
 		}
 		if _, err := r.api.UpdateDatabase(ctx, id, upd); err != nil {
 			addUpdateError(&resp.Diagnostics, "Error updating database settings", id, err)

@@ -73,9 +73,17 @@ type model struct {
 	CustomPort                types.Int64    `tfsdk:"custom_port"`
 	PubliclyAccessible        types.Bool     `tfsdk:"publicly_accessible"`
 	PublicEndpoint            types.String   `tfsdk:"public_endpoint"`
-	IPv6Enabled               types.Bool     `tfsdk:"ipv6_enabled"`
-	PrivateLinkEnabled        types.Bool     `tfsdk:"private_link_enabled"`
-	ObservedState             types.String   `tfsdk:"observed_state"`
+	IPv6Enabled                      types.Bool     `tfsdk:"ipv6_enabled"`
+	PrivateLinkEnabled               types.Bool     `tfsdk:"private_link_enabled"`
+	ParameterGroupID                 types.String   `tfsdk:"parameter_group_id"`
+	PendingReboot                    types.Bool     `tfsdk:"pending_reboot"`
+	PerformanceInsightsEnabled       types.Bool     `tfsdk:"performance_insights_enabled"`
+	PerformanceInsightsRetentionDays types.Int64    `tfsdk:"performance_insights_retention_days"`
+	AuditLoggingEnabled              types.Bool     `tfsdk:"audit_logging_enabled"`
+	IAMAuthEnabled                   types.Bool     `tfsdk:"iam_auth_enabled"`
+	BackupReplicationRegion          types.String   `tfsdk:"backup_replication_region"`
+	AutoPauseMinutes                 types.Int64    `tfsdk:"auto_pause_minutes"`
+	ObservedState                    types.String   `tfsdk:"observed_state"`
 	FailureCode       types.String   `tfsdk:"failure_code"`
 	CreatedAt         types.String   `tfsdk:"created_at"`
 	UpdatedAt         types.String   `tfsdk:"updated_at"`
@@ -151,8 +159,15 @@ func toCreateRequest(ctx context.Context, plan model, password string) (client.C
 		ProvisionedIOPS:           resourcekit.IntPtr(plan.ProvisionedIOPS),
 		CustomPort:                resourcekit.IntPtr(plan.CustomPort),
 		PubliclyAccessible:        boolPtr(plan.PubliclyAccessible),
-		IPv6Enabled:               boolPtr(plan.IPv6Enabled),
-		PrivateLinkEnabled:        boolPtr(plan.PrivateLinkEnabled),
+		IPv6Enabled:                      boolPtr(plan.IPv6Enabled),
+		PrivateLinkEnabled:               boolPtr(plan.PrivateLinkEnabled),
+		ParameterGroupID:                 knownString(plan.ParameterGroupID),
+		PerformanceInsightsEnabled:       boolPtr(plan.PerformanceInsightsEnabled),
+		PerformanceInsightsRetentionDays: resourcekit.IntPtr(plan.PerformanceInsightsRetentionDays),
+		AuditLoggingEnabled:              boolPtr(plan.AuditLoggingEnabled),
+		IAMAuthEnabled:                   boolPtr(plan.IAMAuthEnabled),
+		BackupReplicationRegion:          knownString(plan.BackupReplicationRegion),
+		AutoPauseMinutes:                 resourcekit.IntPtr(plan.AutoPauseMinutes),
 	}
 	if plan.AccessRules.IsNull() || plan.AccessRules.IsUnknown() {
 		return req, nil
@@ -255,9 +270,17 @@ func fromAPIResponse(prev model, db *client.Database) (model, diag.Diagnostics) 
 		CustomPort:                optionalInt64(db.CustomPort),
 		PubliclyAccessible:        types.BoolValue(db.PubliclyAccessible),
 		PublicEndpoint:            resourcekit.OptionalString(db.PublicEndpoint),
-		IPv6Enabled:               types.BoolValue(db.IPv6Enabled),
-		PrivateLinkEnabled:        types.BoolValue(db.PrivateLinkEnabled),
-		ObservedState:             types.StringValue(db.ObservedState),
+		IPv6Enabled:                      types.BoolValue(db.IPv6Enabled),
+		PrivateLinkEnabled:               types.BoolValue(db.PrivateLinkEnabled),
+		ParameterGroupID:                 resourcekit.OptionalString(db.ParameterGroupID),
+		PendingReboot:                    types.BoolValue(db.PendingReboot),
+		PerformanceInsightsEnabled:       types.BoolValue(db.PerformanceInsightsEnabled),
+		PerformanceInsightsRetentionDays: types.Int64Value(db.PerformanceInsightsRetentionDays),
+		AuditLoggingEnabled:              types.BoolValue(db.AuditLoggingEnabled),
+		IAMAuthEnabled:                   types.BoolValue(db.IAMAuthEnabled),
+		BackupReplicationRegion:          resourcekit.OptionalString(db.BackupReplicationRegion),
+		AutoPauseMinutes:                 types.Int64Value(db.AutoPauseMinutes),
+		ObservedState:                    types.StringValue(db.ObservedState),
 		FailureCode:       resourcekit.OptionalString(db.FailureCode),
 		CreatedAt:         resourcekit.Timestamp(db.CreatedAt),
 		UpdatedAt:         resourcekit.Timestamp(db.UpdatedAt),
@@ -365,6 +388,24 @@ func pendingModel(plan model, id, adminUsername string) model {
 	}
 	if m.PrivateLinkEnabled.IsUnknown() {
 		m.PrivateLinkEnabled = types.BoolValue(false)
+	}
+	m.ParameterGroupID = nullIfUnknown(m.ParameterGroupID)
+	m.PendingReboot = types.BoolValue(false)
+	if m.PerformanceInsightsEnabled.IsUnknown() {
+		m.PerformanceInsightsEnabled = types.BoolValue(false)
+	}
+	if m.PerformanceInsightsRetentionDays.IsUnknown() {
+		m.PerformanceInsightsRetentionDays = types.Int64Value(7)
+	}
+	if m.AuditLoggingEnabled.IsUnknown() {
+		m.AuditLoggingEnabled = types.BoolValue(false)
+	}
+	if m.IAMAuthEnabled.IsUnknown() {
+		m.IAMAuthEnabled = types.BoolValue(false)
+	}
+	m.BackupReplicationRegion = nullIfUnknown(m.BackupReplicationRegion)
+	if m.AutoPauseMinutes.IsUnknown() {
+		m.AutoPauseMinutes = types.Int64Value(0)
 	}
 	m.ObservedState = types.StringNull()
 	m.FailureCode = types.StringNull()
