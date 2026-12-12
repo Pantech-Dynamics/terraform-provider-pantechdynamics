@@ -299,21 +299,6 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Computed:      true,
 				PlanModifiers: []planmodifier.Int64{int64planmodifier.RequiresReplace()},
 			},
-			"publicly_accessible": schema.BoolAttribute{
-				Description: "Expose a TLS-enforced public endpoint alongside strict CIDR allowlist rules. Updated in place.",
-				Optional:    true,
-				Computed:    true,
-			},
-			"public_endpoint": schema.StringAttribute{
-				Description: "Public TLS endpoint hostname when publicly_accessible is true.",
-				Computed:    true,
-			},
-			"ipv6_enabled": schema.BoolAttribute{
-				Description:   "Enable IPv6 dual-stack connectivity. Changing it replaces the database.",
-				Optional:      true,
-				Computed:      true,
-				PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
-			},
 			"private_link_enabled": schema.BoolAttribute{
 				Description: "Enable cross-VPC private endpoint sharing. Updated in place.",
 				Optional:    true,
@@ -637,7 +622,6 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 	maxStorageChanged := !plan.MaxStorageGB.IsUnknown() && !plan.MaxStorageGB.Equal(state.MaxStorageGB)
 	tierChanged := !plan.StorageTier.IsUnknown() && !plan.StorageTier.Equal(state.StorageTier)
 	iopsChanged := !plan.ProvisionedIOPS.IsUnknown() && !plan.ProvisionedIOPS.Equal(state.ProvisionedIOPS)
-	publicChanged := !plan.PubliclyAccessible.IsUnknown() && !plan.PubliclyAccessible.Equal(state.PubliclyAccessible)
 	privateLinkChanged := !plan.PrivateLinkEnabled.IsUnknown() && !plan.PrivateLinkEnabled.Equal(state.PrivateLinkEnabled)
 	paramGroupChanged := !plan.ParameterGroupID.IsUnknown() && !plan.ParameterGroupID.Equal(state.ParameterGroupID)
 	piChanged := !plan.PerformanceInsightsEnabled.IsUnknown() && !plan.PerformanceInsightsEnabled.Equal(state.PerformanceInsightsEnabled)
@@ -648,7 +632,7 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 	autoPauseChanged := !plan.AutoPauseMinutes.IsUnknown() && !plan.AutoPauseMinutes.Equal(state.AutoPauseMinutes)
 	planChanged := !plan.PlanSlug.IsUnknown() && !state.PlanSlug.IsNull() && !plan.PlanSlug.Equal(state.PlanSlug)
 
-	if nameChanged || protectionChanged || tagsChanged || maintDayChanged || maintHourChanged || autoMinorChanged || backupHourChanged || backupRetChanged || pitrChanged || autoscaleChanged || maxStorageChanged || tierChanged || iopsChanged || publicChanged || privateLinkChanged || paramGroupChanged || piChanged || piRetChanged || auditChanged || iamChanged || drRegionChanged || autoPauseChanged {
+	if nameChanged || protectionChanged || tagsChanged || maintDayChanged || maintHourChanged || autoMinorChanged || backupHourChanged || backupRetChanged || pitrChanged || autoscaleChanged || maxStorageChanged || tierChanged || iopsChanged || privateLinkChanged || paramGroupChanged || piChanged || piRetChanged || auditChanged || iamChanged || drRegionChanged || autoPauseChanged {
 		var upd client.UpdateDatabaseRequest
 		if nameChanged {
 			n := plan.Name.ValueString()
@@ -703,10 +687,6 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 		}
 		if iopsChanged {
 			upd.ProvisionedIOPS = resourcekit.IntPtr(plan.ProvisionedIOPS)
-		}
-		if publicChanged {
-			v := plan.PubliclyAccessible.ValueBool()
-			upd.PubliclyAccessible = &v
 		}
 		if privateLinkChanged {
 			v := plan.PrivateLinkEnabled.ValueBool()

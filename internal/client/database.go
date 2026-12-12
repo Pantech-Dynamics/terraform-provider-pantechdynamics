@@ -161,10 +161,7 @@ type Database struct {
 	StorageTier               string                             `json:"storage_tier"`
 	ProvisionedIOPS           *int64                             `json:"provisioned_iops"`
 	CustomPort                *int64                             `json:"custom_port"`
-	PubliclyAccessible        bool                               `json:"publicly_accessible"`
-	PublicEndpoint            *string                            `json:"public_endpoint"`
-	IPv6Enabled                      bool                               `json:"ipv6_enabled"`
-	PrivateLinkEnabled               bool                               `json:"private_link_enabled"`
+	PrivateLinkEnabled        bool                               `json:"private_link_enabled"`
 	ParameterGroupID                 *string                            `json:"parameter_group_id"`
 	PendingReboot                    bool                               `json:"pending_reboot"`
 	PerformanceInsightsEnabled       bool                               `json:"performance_insights_enabled"`
@@ -216,9 +213,7 @@ type CreateDatabaseRequest struct {
 	StorageTier               string `json:"storage_tier,omitempty"`
 	ProvisionedIOPS           *int64 `json:"provisioned_iops,omitempty"`
 	CustomPort                *int64 `json:"custom_port,omitempty"`
-	PubliclyAccessible        *bool  `json:"publicly_accessible,omitempty"`
-	IPv6Enabled                      *bool  `json:"ipv6_enabled,omitempty"`
-	PrivateLinkEnabled               *bool  `json:"private_link_enabled,omitempty"`
+	PrivateLinkEnabled        *bool  `json:"private_link_enabled,omitempty"`
 	ParameterGroupID                 string `json:"parameter_group_id,omitempty"`
 	PerformanceInsightsEnabled       *bool  `json:"performance_insights_enabled,omitempty"`
 	PerformanceInsightsRetentionDays *int64 `json:"performance_insights_retention_days,omitempty"`
@@ -506,7 +501,6 @@ type UpdateDatabaseRequest struct {
 	MaxStorageGB              *int64             `json:"max_storage_gb,omitempty"`
 	StorageTier               *string            `json:"storage_tier,omitempty"`
 	ProvisionedIOPS           *int64             `json:"provisioned_iops,omitempty"`
-	PubliclyAccessible               *bool              `json:"publicly_accessible,omitempty"`
 	PrivateLinkEnabled               *bool              `json:"private_link_enabled,omitempty"`
 	ParameterGroupID                 *string            `json:"parameter_group_id,omitempty"`
 	PerformanceInsightsEnabled       *bool              `json:"performance_insights_enabled,omitempty"`

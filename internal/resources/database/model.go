@@ -71,10 +71,7 @@ type model struct {
 	StorageTier               types.String   `tfsdk:"storage_tier"`
 	ProvisionedIOPS           types.Int64    `tfsdk:"provisioned_iops"`
 	CustomPort                types.Int64    `tfsdk:"custom_port"`
-	PubliclyAccessible        types.Bool     `tfsdk:"publicly_accessible"`
-	PublicEndpoint            types.String   `tfsdk:"public_endpoint"`
-	IPv6Enabled                      types.Bool     `tfsdk:"ipv6_enabled"`
-	PrivateLinkEnabled               types.Bool     `tfsdk:"private_link_enabled"`
+	PrivateLinkEnabled        types.Bool     `tfsdk:"private_link_enabled"`
 	ParameterGroupID                 types.String   `tfsdk:"parameter_group_id"`
 	PendingReboot                    types.Bool     `tfsdk:"pending_reboot"`
 	PerformanceInsightsEnabled       types.Bool     `tfsdk:"performance_insights_enabled"`
@@ -158,9 +155,7 @@ func toCreateRequest(ctx context.Context, plan model, password string) (client.C
 		StorageTier:               knownString(plan.StorageTier),
 		ProvisionedIOPS:           resourcekit.IntPtr(plan.ProvisionedIOPS),
 		CustomPort:                resourcekit.IntPtr(plan.CustomPort),
-		PubliclyAccessible:        boolPtr(plan.PubliclyAccessible),
-		IPv6Enabled:                      boolPtr(plan.IPv6Enabled),
-		PrivateLinkEnabled:               boolPtr(plan.PrivateLinkEnabled),
+		PrivateLinkEnabled:        boolPtr(plan.PrivateLinkEnabled),
 		ParameterGroupID:                 knownString(plan.ParameterGroupID),
 		PerformanceInsightsEnabled:       boolPtr(plan.PerformanceInsightsEnabled),
 		PerformanceInsightsRetentionDays: resourcekit.IntPtr(plan.PerformanceInsightsRetentionDays),
@@ -268,10 +263,7 @@ func fromAPIResponse(prev model, db *client.Database) (model, diag.Diagnostics) 
 		StorageTier:               types.StringValue(db.StorageTier),
 		ProvisionedIOPS:           optionalInt64(db.ProvisionedIOPS),
 		CustomPort:                optionalInt64(db.CustomPort),
-		PubliclyAccessible:        types.BoolValue(db.PubliclyAccessible),
-		PublicEndpoint:            resourcekit.OptionalString(db.PublicEndpoint),
-		IPv6Enabled:                      types.BoolValue(db.IPv6Enabled),
-		PrivateLinkEnabled:               types.BoolValue(db.PrivateLinkEnabled),
+		PrivateLinkEnabled:        types.BoolValue(db.PrivateLinkEnabled),
 		ParameterGroupID:                 resourcekit.OptionalString(db.ParameterGroupID),
 		PendingReboot:                    types.BoolValue(db.PendingReboot),
 		PerformanceInsightsEnabled:       types.BoolValue(db.PerformanceInsightsEnabled),
@@ -378,13 +370,6 @@ func pendingModel(plan model, id, adminUsername string) model {
 	}
 	if m.CustomPort.IsUnknown() {
 		m.CustomPort = types.Int64Null()
-	}
-	if m.PubliclyAccessible.IsUnknown() {
-		m.PubliclyAccessible = types.BoolValue(false)
-	}
-	m.PublicEndpoint = types.StringNull()
-	if m.IPv6Enabled.IsUnknown() {
-		m.IPv6Enabled = types.BoolValue(false)
 	}
 	if m.PrivateLinkEnabled.IsUnknown() {
 		m.PrivateLinkEnabled = types.BoolValue(false)
