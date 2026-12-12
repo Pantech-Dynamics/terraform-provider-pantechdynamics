@@ -145,6 +145,26 @@ type Database struct {
 	Charset                   *string                            `json:"charset"`
 	Collation                 *string                            `json:"collation"`
 	Timezone                  *string                            `json:"timezone"`
+	PrimaryDatabaseID         *string                            `json:"primary_database_id"`
+	ReplicaRole               string                             `json:"replica_role"`
+	ReplicationLagMS          *int64                             `json:"replication_lag_ms"`
+	ReplicationDelaySeconds   int64                              `json:"replication_delay_seconds"`
+	HAEnabled                 bool                               `json:"ha_enabled"`
+	StandbyZoneID             *string                            `json:"standby_zone_id"`
+	PoolingEnabled            bool                               `json:"pooling_enabled"`
+	PoolMode                  string                             `json:"pool_mode"`
+	PoolSize                  int64                              `json:"pool_size"`
+	PooledPort                *int64                             `json:"pooled_port"`
+	PooledHostname            *string                            `json:"pooled_hostname"`
+	StorageAutoscalingEnabled bool                               `json:"storage_autoscaling_enabled"`
+	MaxStorageGB              *int64                             `json:"max_storage_gb"`
+	StorageTier               string                             `json:"storage_tier"`
+	ProvisionedIOPS           *int64                             `json:"provisioned_iops"`
+	CustomPort                *int64                             `json:"custom_port"`
+	PubliclyAccessible        bool                               `json:"publicly_accessible"`
+	PublicEndpoint            *string                            `json:"public_endpoint"`
+	IPv6Enabled               bool                               `json:"ipv6_enabled"`
+	PrivateLinkEnabled        bool                               `json:"private_link_enabled"`
 }
 
 // CreateDatabaseRequest orders a database. AccessRules nil means the zone's
@@ -174,9 +194,23 @@ type CreateDatabaseRequest struct {
 	Encrypted                *bool  `json:"encrypted,omitempty"`
 	KMSKeyID                 string `json:"kms_key_id,omitempty"`
 	InitialDatabaseName      string `json:"initial_database_name,omitempty"`
-	Charset                  string `json:"charset,omitempty"`
-	Collation                string `json:"collation,omitempty"`
-	Timezone                 string `json:"timezone,omitempty"`
+	Charset                   string `json:"charset,omitempty"`
+	Collation                 string `json:"collation,omitempty"`
+	Timezone                  string `json:"timezone,omitempty"`
+	PrimaryDatabaseID         string `json:"primary_database_id,omitempty"`
+	ReplicationDelaySeconds   *int64 `json:"replication_delay_seconds,omitempty"`
+	HAEnabled                 *bool  `json:"ha_enabled,omitempty"`
+	PoolingEnabled            *bool  `json:"pooling_enabled,omitempty"`
+	PoolMode                  string `json:"pool_mode,omitempty"`
+	PoolSize                  *int64 `json:"pool_size,omitempty"`
+	StorageAutoscalingEnabled *bool  `json:"storage_autoscaling_enabled,omitempty"`
+	MaxStorageGB              *int64 `json:"max_storage_gb,omitempty"`
+	StorageTier               string `json:"storage_tier,omitempty"`
+	ProvisionedIOPS           *int64 `json:"provisioned_iops,omitempty"`
+	CustomPort                *int64 `json:"custom_port,omitempty"`
+	PubliclyAccessible        *bool  `json:"publicly_accessible,omitempty"`
+	IPv6Enabled               *bool  `json:"ipv6_enabled,omitempty"`
+	PrivateLinkEnabled        *bool  `json:"private_link_enabled,omitempty"`
 }
 
 // DatabaseOrderReference is the 202 body of a database create. Password is set
@@ -451,8 +485,14 @@ type UpdateDatabaseRequest struct {
 	MaintenanceWindowHourUTC *int64             `json:"maintenance_window_hour_utc,omitempty"`
 	AutoMinorVersionUpgrade  *bool              `json:"auto_minor_version_upgrade,omitempty"`
 	BackupWindowHourUTC      *int64             `json:"backup_window_hour_utc,omitempty"`
-	BackupRetentionDays      *int64             `json:"backup_retention_days,omitempty"`
-	PITREnabled              *bool              `json:"pitr_enabled,omitempty"`
+	BackupRetentionDays       *int64             `json:"backup_retention_days,omitempty"`
+	PITREnabled               *bool              `json:"pitr_enabled,omitempty"`
+	StorageAutoscalingEnabled *bool              `json:"storage_autoscaling_enabled,omitempty"`
+	MaxStorageGB              *int64             `json:"max_storage_gb,omitempty"`
+	StorageTier               *string            `json:"storage_tier,omitempty"`
+	ProvisionedIOPS           *int64             `json:"provisioned_iops,omitempty"`
+	PubliclyAccessible        *bool              `json:"publicly_accessible,omitempty"`
+	PrivateLinkEnabled        *bool              `json:"private_link_enabled,omitempty"`
 }
 
 // GetDatabaseCACertificate returns the PEM-encoded managed database root CA.

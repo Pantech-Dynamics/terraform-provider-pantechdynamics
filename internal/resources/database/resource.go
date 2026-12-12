@@ -224,6 +224,101 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Computed:      true,
 				PlanModifiers: replace,
 			},
+			"primary_database_id": schema.StringAttribute{
+				Description:   "Optional primary database id (db_...) to create an in-region read replica. Changing it replaces the database.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: replace,
+			},
+			"replica_role": schema.StringAttribute{
+				Description: "Topology role reported by the platform: standalone, primary, replica, or ha_standby.",
+				Computed:    true,
+			},
+			"replication_delay_seconds": schema.Int64Attribute{
+				Description:   "Optional replication apply delay in seconds for read replicas. Changing it replaces the database.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.Int64{int64planmodifier.RequiresReplace()},
+			},
+			"ha_enabled": schema.BoolAttribute{
+				Description:   "Enable Multi-AZ high availability with a synchronous standby. Changing it replaces the database.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
+			},
+			"standby_zone_id": schema.StringAttribute{
+				Description: "Zone or fault domain of the synchronous standby node, when HA is enabled.",
+				Computed:    true,
+			},
+			"pooling_enabled": schema.BoolAttribute{
+				Description: "Enable managed connection pooling (PgBouncer / ProxySQL).",
+				Optional:    true,
+				Computed:    true,
+			},
+			"pool_mode": schema.StringAttribute{
+				Description: "Connection pooling mode: transaction, session, or statement.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"pool_size": schema.Int64Attribute{
+				Description: "Default server connection pool size (1-500).",
+				Optional:    true,
+				Computed:    true,
+			},
+			"pooled_port": schema.Int64Attribute{
+				Description: "TCP port of the managed connection pooler, when enabled.",
+				Computed:    true,
+			},
+			"pooled_hostname": schema.StringAttribute{
+				Description: "Dedicated pooled connection hostname, when enabled.",
+				Computed:    true,
+			},
+			"storage_autoscaling_enabled": schema.BoolAttribute{
+				Description: "Automatically grow data volume as disk usage rises. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"max_storage_gb": schema.Int64Attribute{
+				Description: "Maximum storage cap in GB for autoscaling. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"storage_tier": schema.StringAttribute{
+				Description: "Storage tier: gp_ssd or provisioned_iops. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"provisioned_iops": schema.Int64Attribute{
+				Description: "Provisioned IOPS when storage_tier is provisioned_iops. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"custom_port": schema.Int64Attribute{
+				Description:   "Optional custom engine TCP port (1024-65535). Changing it replaces the database.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.Int64{int64planmodifier.RequiresReplace()},
+			},
+			"publicly_accessible": schema.BoolAttribute{
+				Description: "Expose a TLS-enforced public endpoint alongside strict CIDR allowlist rules. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"public_endpoint": schema.StringAttribute{
+				Description: "Public TLS endpoint hostname when publicly_accessible is true.",
+				Computed:    true,
+			},
+			"ipv6_enabled": schema.BoolAttribute{
+				Description:   "Enable IPv6 dual-stack connectivity. Changing it replaces the database.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
+			},
+			"private_link_enabled": schema.BoolAttribute{
+				Description: "Enable cross-VPC private endpoint sharing. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
 			"admin_username": schema.StringAttribute{
 				Description:   "Admin login to connect with: 3 to 32 lowercase letters, digits or underscores, starting with a letter. Reserved names are refused: root, postgres, public, none, all, user, sys, system, replication, current_user, current_role and session_user, and any name starting with pg_, mysql, mariadb or pantech. Defaults to \"dbadmin\". It is not a superuser: on PostgreSQL and MySQL it can create further users and databases; on MariaDB it is the only login. Changing it replaces the database.",
 				Optional:      true,
@@ -499,9 +594,15 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 	backupHourChanged := !plan.BackupWindowHourUTC.IsUnknown() && !plan.BackupWindowHourUTC.Equal(state.BackupWindowHourUTC)
 	backupRetChanged := !plan.BackupRetentionDays.IsUnknown() && !plan.BackupRetentionDays.Equal(state.BackupRetentionDays)
 	pitrChanged := !plan.PITREnabled.IsUnknown() && !plan.PITREnabled.Equal(state.PITREnabled)
+	autoscaleChanged := !plan.StorageAutoscalingEnabled.IsUnknown() && !plan.StorageAutoscalingEnabled.Equal(state.StorageAutoscalingEnabled)
+	maxStorageChanged := !plan.MaxStorageGB.IsUnknown() && !plan.MaxStorageGB.Equal(state.MaxStorageGB)
+	tierChanged := !plan.StorageTier.IsUnknown() && !plan.StorageTier.Equal(state.StorageTier)
+	iopsChanged := !plan.ProvisionedIOPS.IsUnknown() && !plan.ProvisionedIOPS.Equal(state.ProvisionedIOPS)
+	publicChanged := !plan.PubliclyAccessible.IsUnknown() && !plan.PubliclyAccessible.Equal(state.PubliclyAccessible)
+	privateLinkChanged := !plan.PrivateLinkEnabled.IsUnknown() && !plan.PrivateLinkEnabled.Equal(state.PrivateLinkEnabled)
 	planChanged := !plan.PlanSlug.IsUnknown() && !state.PlanSlug.IsNull() && !plan.PlanSlug.Equal(state.PlanSlug)
 
-	if nameChanged || protectionChanged || tagsChanged || maintDayChanged || maintHourChanged || autoMinorChanged || backupHourChanged || backupRetChanged || pitrChanged {
+	if nameChanged || protectionChanged || tagsChanged || maintDayChanged || maintHourChanged || autoMinorChanged || backupHourChanged || backupRetChanged || pitrChanged || autoscaleChanged || maxStorageChanged || tierChanged || iopsChanged || publicChanged || privateLinkChanged {
 		var upd client.UpdateDatabaseRequest
 		if nameChanged {
 			n := plan.Name.ValueString()
@@ -542,6 +643,28 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 		if pitrChanged {
 			v := plan.PITREnabled.ValueBool()
 			upd.PITREnabled = &v
+		}
+		if autoscaleChanged {
+			v := plan.StorageAutoscalingEnabled.ValueBool()
+			upd.StorageAutoscalingEnabled = &v
+		}
+		if maxStorageChanged {
+			upd.MaxStorageGB = resourcekit.IntPtr(plan.MaxStorageGB)
+		}
+		if tierChanged {
+			v := plan.StorageTier.ValueString()
+			upd.StorageTier = &v
+		}
+		if iopsChanged {
+			upd.ProvisionedIOPS = resourcekit.IntPtr(plan.ProvisionedIOPS)
+		}
+		if publicChanged {
+			v := plan.PubliclyAccessible.ValueBool()
+			upd.PubliclyAccessible = &v
+		}
+		if privateLinkChanged {
+			v := plan.PrivateLinkEnabled.ValueBool()
+			upd.PrivateLinkEnabled = &v
 		}
 		if _, err := r.api.UpdateDatabase(ctx, id, upd); err != nil {
 			addUpdateError(&resp.Diagnostics, "Error updating database settings", id, err)

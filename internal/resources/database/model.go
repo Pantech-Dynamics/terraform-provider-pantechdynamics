@@ -54,9 +54,28 @@ type model struct {
 	KMSKeyID                 types.String   `tfsdk:"kms_key_id"`
 	InitialDatabaseName      types.String   `tfsdk:"initial_database_name"`
 	Charset                  types.String   `tfsdk:"charset"`
-	Collation                types.String   `tfsdk:"collation"`
-	Timezone                 types.String   `tfsdk:"timezone"`
-	ObservedState            types.String   `tfsdk:"observed_state"`
+	Collation                 types.String   `tfsdk:"collation"`
+	Timezone                  types.String   `tfsdk:"timezone"`
+	PrimaryDatabaseID         types.String   `tfsdk:"primary_database_id"`
+	ReplicaRole               types.String   `tfsdk:"replica_role"`
+	ReplicationDelaySeconds   types.Int64    `tfsdk:"replication_delay_seconds"`
+	HAEnabled                 types.Bool     `tfsdk:"ha_enabled"`
+	StandbyZoneID             types.String   `tfsdk:"standby_zone_id"`
+	PoolingEnabled            types.Bool     `tfsdk:"pooling_enabled"`
+	PoolMode                  types.String   `tfsdk:"pool_mode"`
+	PoolSize                  types.Int64    `tfsdk:"pool_size"`
+	PooledPort                types.Int64    `tfsdk:"pooled_port"`
+	PooledHostname            types.String   `tfsdk:"pooled_hostname"`
+	StorageAutoscalingEnabled types.Bool     `tfsdk:"storage_autoscaling_enabled"`
+	MaxStorageGB              types.Int64    `tfsdk:"max_storage_gb"`
+	StorageTier               types.String   `tfsdk:"storage_tier"`
+	ProvisionedIOPS           types.Int64    `tfsdk:"provisioned_iops"`
+	CustomPort                types.Int64    `tfsdk:"custom_port"`
+	PubliclyAccessible        types.Bool     `tfsdk:"publicly_accessible"`
+	PublicEndpoint            types.String   `tfsdk:"public_endpoint"`
+	IPv6Enabled               types.Bool     `tfsdk:"ipv6_enabled"`
+	PrivateLinkEnabled        types.Bool     `tfsdk:"private_link_enabled"`
+	ObservedState             types.String   `tfsdk:"observed_state"`
 	FailureCode       types.String   `tfsdk:"failure_code"`
 	CreatedAt         types.String   `tfsdk:"created_at"`
 	UpdatedAt         types.String   `tfsdk:"updated_at"`
@@ -118,8 +137,22 @@ func toCreateRequest(ctx context.Context, plan model, password string) (client.C
 		KMSKeyID:                 knownString(plan.KMSKeyID),
 		InitialDatabaseName:      knownString(plan.InitialDatabaseName),
 		Charset:                  knownString(plan.Charset),
-		Collation:                knownString(plan.Collation),
-		Timezone:                 knownString(plan.Timezone),
+		Collation:                 knownString(plan.Collation),
+		Timezone:                  knownString(plan.Timezone),
+		PrimaryDatabaseID:         knownString(plan.PrimaryDatabaseID),
+		ReplicationDelaySeconds:   resourcekit.IntPtr(plan.ReplicationDelaySeconds),
+		HAEnabled:                 boolPtr(plan.HAEnabled),
+		PoolingEnabled:            boolPtr(plan.PoolingEnabled),
+		PoolMode:                  knownString(plan.PoolMode),
+		PoolSize:                  resourcekit.IntPtr(plan.PoolSize),
+		StorageAutoscalingEnabled: boolPtr(plan.StorageAutoscalingEnabled),
+		MaxStorageGB:              resourcekit.IntPtr(plan.MaxStorageGB),
+		StorageTier:               knownString(plan.StorageTier),
+		ProvisionedIOPS:           resourcekit.IntPtr(plan.ProvisionedIOPS),
+		CustomPort:                resourcekit.IntPtr(plan.CustomPort),
+		PubliclyAccessible:        boolPtr(plan.PubliclyAccessible),
+		IPv6Enabled:               boolPtr(plan.IPv6Enabled),
+		PrivateLinkEnabled:        boolPtr(plan.PrivateLinkEnabled),
 	}
 	if plan.AccessRules.IsNull() || plan.AccessRules.IsUnknown() {
 		return req, nil
@@ -203,9 +236,28 @@ func fromAPIResponse(prev model, db *client.Database) (model, diag.Diagnostics) 
 		KMSKeyID:                 resourcekit.OptionalString(db.KMSKeyID),
 		InitialDatabaseName:      resourcekit.OptionalString(db.InitialDatabaseName),
 		Charset:                  resourcekit.OptionalString(db.Charset),
-		Collation:                resourcekit.OptionalString(db.Collation),
-		Timezone:                 resourcekit.OptionalString(db.Timezone),
-		ObservedState:            types.StringValue(db.ObservedState),
+		Collation:                 resourcekit.OptionalString(db.Collation),
+		Timezone:                  resourcekit.OptionalString(db.Timezone),
+		PrimaryDatabaseID:         resourcekit.OptionalString(db.PrimaryDatabaseID),
+		ReplicaRole:               types.StringValue(db.ReplicaRole),
+		ReplicationDelaySeconds:   types.Int64Value(db.ReplicationDelaySeconds),
+		HAEnabled:                 types.BoolValue(db.HAEnabled),
+		StandbyZoneID:             resourcekit.OptionalString(db.StandbyZoneID),
+		PoolingEnabled:            types.BoolValue(db.PoolingEnabled),
+		PoolMode:                  types.StringValue(db.PoolMode),
+		PoolSize:                  types.Int64Value(db.PoolSize),
+		PooledPort:                optionalInt64(db.PooledPort),
+		PooledHostname:            resourcekit.OptionalString(db.PooledHostname),
+		StorageAutoscalingEnabled: types.BoolValue(db.StorageAutoscalingEnabled),
+		MaxStorageGB:              optionalInt64(db.MaxStorageGB),
+		StorageTier:               types.StringValue(db.StorageTier),
+		ProvisionedIOPS:           optionalInt64(db.ProvisionedIOPS),
+		CustomPort:                optionalInt64(db.CustomPort),
+		PubliclyAccessible:        types.BoolValue(db.PubliclyAccessible),
+		PublicEndpoint:            resourcekit.OptionalString(db.PublicEndpoint),
+		IPv6Enabled:               types.BoolValue(db.IPv6Enabled),
+		PrivateLinkEnabled:        types.BoolValue(db.PrivateLinkEnabled),
+		ObservedState:             types.StringValue(db.ObservedState),
 		FailureCode:       resourcekit.OptionalString(db.FailureCode),
 		CreatedAt:         resourcekit.Timestamp(db.CreatedAt),
 		UpdatedAt:         resourcekit.Timestamp(db.UpdatedAt),
@@ -273,6 +325,47 @@ func pendingModel(plan model, id, adminUsername string) model {
 	m.Charset = nullIfUnknown(m.Charset)
 	m.Collation = nullIfUnknown(m.Collation)
 	m.Timezone = nullIfUnknown(m.Timezone)
+	m.PrimaryDatabaseID = nullIfUnknown(m.PrimaryDatabaseID)
+	m.ReplicaRole = types.StringValue("standalone")
+	if m.ReplicationDelaySeconds.IsUnknown() {
+		m.ReplicationDelaySeconds = types.Int64Value(0)
+	}
+	if m.HAEnabled.IsUnknown() {
+		m.HAEnabled = types.BoolValue(false)
+	}
+	m.StandbyZoneID = types.StringNull()
+	if m.PoolingEnabled.IsUnknown() {
+		m.PoolingEnabled = types.BoolValue(false)
+	}
+	m.PoolMode = nullIfUnknown(m.PoolMode)
+	if m.PoolSize.IsUnknown() {
+		m.PoolSize = types.Int64Value(25)
+	}
+	m.PooledPort = types.Int64Null()
+	m.PooledHostname = types.StringNull()
+	if m.StorageAutoscalingEnabled.IsUnknown() {
+		m.StorageAutoscalingEnabled = types.BoolValue(false)
+	}
+	if m.MaxStorageGB.IsUnknown() {
+		m.MaxStorageGB = types.Int64Null()
+	}
+	m.StorageTier = nullIfUnknown(m.StorageTier)
+	if m.ProvisionedIOPS.IsUnknown() {
+		m.ProvisionedIOPS = types.Int64Null()
+	}
+	if m.CustomPort.IsUnknown() {
+		m.CustomPort = types.Int64Null()
+	}
+	if m.PubliclyAccessible.IsUnknown() {
+		m.PubliclyAccessible = types.BoolValue(false)
+	}
+	m.PublicEndpoint = types.StringNull()
+	if m.IPv6Enabled.IsUnknown() {
+		m.IPv6Enabled = types.BoolValue(false)
+	}
+	if m.PrivateLinkEnabled.IsUnknown() {
+		m.PrivateLinkEnabled = types.BoolValue(false)
+	}
 	m.ObservedState = types.StringNull()
 	m.FailureCode = types.StringNull()
 	m.CreatedAt = types.StringNull()
@@ -295,6 +388,13 @@ func boolPtr(v types.Bool) *bool {
 	}
 	b := v.ValueBool()
 	return &b
+}
+
+func optionalInt64(v *int64) types.Int64 {
+	if v == nil {
+		return types.Int64Null()
+	}
+	return types.Int64Value(*v)
 }
 
 func effectiveRules(in []client.DatabaseEffectiveAccessRule) []effectiveRuleModel {
