@@ -40,9 +40,23 @@ type model struct {
 	SourceSnapshotID   types.String   `tfsdk:"source_snapshot_id"`
 	FinalSnapshotName  types.String   `tfsdk:"final_snapshot_name"`
 	TLSRequired        types.Bool     `tfsdk:"tls_required"`
-	DeletionProtection types.Bool     `tfsdk:"deletion_protection"`
-	Tags               types.Map      `tfsdk:"tags"`
-	ObservedState      types.String   `tfsdk:"observed_state"`
+	DeletionProtection       types.Bool     `tfsdk:"deletion_protection"`
+	Tags                     types.Map      `tfsdk:"tags"`
+	MaintenanceWindowDay     types.Int64    `tfsdk:"maintenance_window_day"`
+	MaintenanceWindowHourUTC types.Int64    `tfsdk:"maintenance_window_hour_utc"`
+	AutoMinorVersionUpgrade  types.Bool     `tfsdk:"auto_minor_version_upgrade"`
+	BackupWindowHourUTC      types.Int64    `tfsdk:"backup_window_hour_utc"`
+	BackupRetentionDays      types.Int64    `tfsdk:"backup_retention_days"`
+	PITREnabled              types.Bool     `tfsdk:"pitr_enabled"`
+	RestoreFromDatabaseID    types.String   `tfsdk:"restore_from_database_id"`
+	RestoreTargetTime        types.String   `tfsdk:"restore_target_time"`
+	Encrypted                types.Bool     `tfsdk:"encrypted"`
+	KMSKeyID                 types.String   `tfsdk:"kms_key_id"`
+	InitialDatabaseName      types.String   `tfsdk:"initial_database_name"`
+	Charset                  types.String   `tfsdk:"charset"`
+	Collation                types.String   `tfsdk:"collation"`
+	Timezone                 types.String   `tfsdk:"timezone"`
+	ObservedState            types.String   `tfsdk:"observed_state"`
 	FailureCode       types.String   `tfsdk:"failure_code"`
 	CreatedAt         types.String   `tfsdk:"created_at"`
 	UpdatedAt         types.String   `tfsdk:"updated_at"`
@@ -90,8 +104,22 @@ func toCreateRequest(ctx context.Context, plan model, password string) (client.C
 		SubnetID:      knownString(plan.SubnetID),
 		AdminUsername:    knownString(plan.AdminUsername),
 		Password:         password,
-		SourceSnapshotID: knownString(plan.SourceSnapshotID),
-		StorageGB:        resourcekit.IntPtr(plan.StorageGB),
+		SourceSnapshotID:         knownString(plan.SourceSnapshotID),
+		StorageGB:                resourcekit.IntPtr(plan.StorageGB),
+		MaintenanceWindowDay:     resourcekit.IntPtr(plan.MaintenanceWindowDay),
+		MaintenanceWindowHourUTC: resourcekit.IntPtr(plan.MaintenanceWindowHourUTC),
+		AutoMinorVersionUpgrade:  boolPtr(plan.AutoMinorVersionUpgrade),
+		BackupWindowHourUTC:      resourcekit.IntPtr(plan.BackupWindowHourUTC),
+		BackupRetentionDays:      resourcekit.IntPtr(plan.BackupRetentionDays),
+		PITREnabled:              boolPtr(plan.PITREnabled),
+		RestoreFromDatabaseID:    knownString(plan.RestoreFromDatabaseID),
+		RestoreTargetTime:        knownString(plan.RestoreTargetTime),
+		Encrypted:                boolPtr(plan.Encrypted),
+		KMSKeyID:                 knownString(plan.KMSKeyID),
+		InitialDatabaseName:      knownString(plan.InitialDatabaseName),
+		Charset:                  knownString(plan.Charset),
+		Collation:                knownString(plan.Collation),
+		Timezone:                 knownString(plan.Timezone),
 	}
 	if plan.AccessRules.IsNull() || plan.AccessRules.IsUnknown() {
 		return req, nil
@@ -160,10 +188,24 @@ func fromAPIResponse(prev model, db *client.Database) (model, diag.Diagnostics) 
 		DataVolumeSizeGB:   types.Int64Value(db.DataVolumeSizeGB),
 		SourceSnapshotID:   prev.SourceSnapshotID,
 		FinalSnapshotName:  prev.FinalSnapshotName,
-		TLSRequired:        types.BoolValue(db.TLSRequired),
-		DeletionProtection: types.BoolValue(db.DeletionProtection),
-		Tags:               tagsFromAPI(ctx, db.Tags, &diags),
-		ObservedState:      types.StringValue(db.ObservedState),
+		TLSRequired:              types.BoolValue(db.TLSRequired),
+		DeletionProtection:       types.BoolValue(db.DeletionProtection),
+		Tags:                     tagsFromAPI(ctx, db.Tags, &diags),
+		MaintenanceWindowDay:     types.Int64Value(db.MaintenanceWindowDay),
+		MaintenanceWindowHourUTC: types.Int64Value(db.MaintenanceWindowHourUTC),
+		AutoMinorVersionUpgrade:  types.BoolValue(db.AutoMinorVersionUpgrade),
+		BackupWindowHourUTC:      types.Int64Value(db.BackupWindowHourUTC),
+		BackupRetentionDays:      types.Int64Value(db.BackupRetentionDays),
+		PITREnabled:              types.BoolValue(db.PITREnabled),
+		RestoreFromDatabaseID:    prev.RestoreFromDatabaseID,
+		RestoreTargetTime:        prev.RestoreTargetTime,
+		Encrypted:                types.BoolValue(db.Encrypted),
+		KMSKeyID:                 resourcekit.OptionalString(db.KMSKeyID),
+		InitialDatabaseName:      resourcekit.OptionalString(db.InitialDatabaseName),
+		Charset:                  resourcekit.OptionalString(db.Charset),
+		Collation:                resourcekit.OptionalString(db.Collation),
+		Timezone:                 resourcekit.OptionalString(db.Timezone),
+		ObservedState:            types.StringValue(db.ObservedState),
 		FailureCode:       resourcekit.OptionalString(db.FailureCode),
 		CreatedAt:         resourcekit.Timestamp(db.CreatedAt),
 		UpdatedAt:         resourcekit.Timestamp(db.UpdatedAt),
@@ -205,6 +247,32 @@ func pendingModel(plan model, id, adminUsername string) model {
 	if m.Tags.IsUnknown() {
 		m.Tags = types.MapNull(types.StringType)
 	}
+	if m.MaintenanceWindowDay.IsUnknown() {
+		m.MaintenanceWindowDay = types.Int64Value(0)
+	}
+	if m.MaintenanceWindowHourUTC.IsUnknown() {
+		m.MaintenanceWindowHourUTC = types.Int64Value(3)
+	}
+	if m.AutoMinorVersionUpgrade.IsUnknown() {
+		m.AutoMinorVersionUpgrade = types.BoolValue(true)
+	}
+	if m.BackupWindowHourUTC.IsUnknown() {
+		m.BackupWindowHourUTC = types.Int64Value(2)
+	}
+	if m.BackupRetentionDays.IsUnknown() {
+		m.BackupRetentionDays = types.Int64Value(7)
+	}
+	if m.PITREnabled.IsUnknown() {
+		m.PITREnabled = types.BoolValue(false)
+	}
+	if m.Encrypted.IsUnknown() {
+		m.Encrypted = types.BoolValue(false)
+	}
+	m.KMSKeyID = nullIfUnknown(m.KMSKeyID)
+	m.InitialDatabaseName = nullIfUnknown(m.InitialDatabaseName)
+	m.Charset = nullIfUnknown(m.Charset)
+	m.Collation = nullIfUnknown(m.Collation)
+	m.Timezone = nullIfUnknown(m.Timezone)
 	m.ObservedState = types.StringNull()
 	m.FailureCode = types.StringNull()
 	m.CreatedAt = types.StringNull()
@@ -219,6 +287,14 @@ func storageOf(db *client.Database) int64 {
 		return *db.PendingDataVolumeSizeGB
 	}
 	return db.DataVolumeSizeGB
+}
+
+func boolPtr(v types.Bool) *bool {
+	if v.IsNull() || v.IsUnknown() {
+		return nil
+	}
+	b := v.ValueBool()
+	return &b
 }
 
 func effectiveRules(in []client.DatabaseEffectiveAccessRule) []effectiveRuleModel {

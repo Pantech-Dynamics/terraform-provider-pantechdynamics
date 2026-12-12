@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
@@ -146,6 +147,82 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				ElementType: types.StringType,
 				Optional:    true,
 				Computed:    true,
+			},
+			"maintenance_window_day": schema.Int64Attribute{
+				Description: "Preferred weekly maintenance day (0=Sunday .. 6=Saturday). Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"maintenance_window_hour_utc": schema.Int64Attribute{
+				Description: "Preferred weekly maintenance hour in UTC (0-23). Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"auto_minor_version_upgrade": schema.BoolAttribute{
+				Description: "Automatically apply minor engine and OS updates during the maintenance window. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"backup_window_hour_utc": schema.Int64Attribute{
+				Description: "Preferred daily automated backup hour in UTC (0-23). Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"backup_retention_days": schema.Int64Attribute{
+				Description: "Automated backup retention period in days (0-35). Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"pitr_enabled": schema.BoolAttribute{
+				Description: "Enable continuous point-in-time recovery archiving. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"restore_from_database_id": schema.StringAttribute{
+				Description:   "Optional source database id (db_...) for point-in-time recovery. Changing it replaces the database.",
+				Optional:      true,
+				PlanModifiers: replace,
+			},
+			"restore_target_time": schema.StringAttribute{
+				Description:   "Optional RFC 3339 target timestamp for point-in-time recovery. Changing it replaces the database.",
+				Optional:      true,
+				PlanModifiers: replace,
+			},
+			"encrypted": schema.BoolAttribute{
+				Description:   "Enable volume encryption at rest on the database data disk. Changing it replaces the database.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
+			},
+			"kms_key_id": schema.StringAttribute{
+				Description:   "Optional key identifier for encrypted database storage. Changing it replaces the database.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: replace,
+			},
+			"initial_database_name": schema.StringAttribute{
+				Description:   "Optional initial logical database name (defaults to defaultdb). Changing it replaces the database.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: replace,
+			},
+			"charset": schema.StringAttribute{
+				Description:   "Optional initial character set. Changing it replaces the database.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: replace,
+			},
+			"collation": schema.StringAttribute{
+				Description:   "Optional initial collation. Changing it replaces the database.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: replace,
+			},
+			"timezone": schema.StringAttribute{
+				Description:   "Optional default session timezone (defaults to UTC). Changing it replaces the database.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: replace,
 			},
 			"admin_username": schema.StringAttribute{
 				Description:   "Admin login to connect with: 3 to 32 lowercase letters, digits or underscores, starting with a letter. Reserved names are refused: root, postgres, public, none, all, user, sys, system, replication, current_user, current_role and session_user, and any name starting with pg_, mysql, mariadb or pantech. Defaults to \"dbadmin\". It is not a superuser: on PostgreSQL and MySQL it can create further users and databases; on MariaDB it is the only login. Changing it replaces the database.",
@@ -416,9 +493,15 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 	nameChanged := !plan.Name.IsUnknown() && !plan.Name.Equal(state.Name)
 	protectionChanged := !plan.DeletionProtection.IsUnknown() && !plan.DeletionProtection.Equal(state.DeletionProtection)
 	tagsChanged := !plan.Tags.IsUnknown() && !plan.Tags.Equal(state.Tags)
+	maintDayChanged := !plan.MaintenanceWindowDay.IsUnknown() && !plan.MaintenanceWindowDay.Equal(state.MaintenanceWindowDay)
+	maintHourChanged := !plan.MaintenanceWindowHourUTC.IsUnknown() && !plan.MaintenanceWindowHourUTC.Equal(state.MaintenanceWindowHourUTC)
+	autoMinorChanged := !plan.AutoMinorVersionUpgrade.IsUnknown() && !plan.AutoMinorVersionUpgrade.Equal(state.AutoMinorVersionUpgrade)
+	backupHourChanged := !plan.BackupWindowHourUTC.IsUnknown() && !plan.BackupWindowHourUTC.Equal(state.BackupWindowHourUTC)
+	backupRetChanged := !plan.BackupRetentionDays.IsUnknown() && !plan.BackupRetentionDays.Equal(state.BackupRetentionDays)
+	pitrChanged := !plan.PITREnabled.IsUnknown() && !plan.PITREnabled.Equal(state.PITREnabled)
 	planChanged := !plan.PlanSlug.IsUnknown() && !state.PlanSlug.IsNull() && !plan.PlanSlug.Equal(state.PlanSlug)
 
-	if nameChanged || protectionChanged || tagsChanged {
+	if nameChanged || protectionChanged || tagsChanged || maintDayChanged || maintHourChanged || autoMinorChanged || backupHourChanged || backupRetChanged || pitrChanged {
 		var upd client.UpdateDatabaseRequest
 		if nameChanged {
 			n := plan.Name.ValueString()
@@ -435,6 +518,30 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 				return
 			}
 			upd.Tags = &t
+		}
+		if maintDayChanged {
+			v := plan.MaintenanceWindowDay.ValueInt64()
+			upd.MaintenanceWindowDay = &v
+		}
+		if maintHourChanged {
+			v := plan.MaintenanceWindowHourUTC.ValueInt64()
+			upd.MaintenanceWindowHourUTC = &v
+		}
+		if autoMinorChanged {
+			v := plan.AutoMinorVersionUpgrade.ValueBool()
+			upd.AutoMinorVersionUpgrade = &v
+		}
+		if backupHourChanged {
+			v := plan.BackupWindowHourUTC.ValueInt64()
+			upd.BackupWindowHourUTC = &v
+		}
+		if backupRetChanged {
+			v := plan.BackupRetentionDays.ValueInt64()
+			upd.BackupRetentionDays = &v
+		}
+		if pitrChanged {
+			v := plan.PITREnabled.ValueBool()
+			upd.PITREnabled = &v
 		}
 		if _, err := r.api.UpdateDatabase(ctx, id, upd); err != nil {
 			addUpdateError(&resp.Diagnostics, "Error updating database settings", id, err)

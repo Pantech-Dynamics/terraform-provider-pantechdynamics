@@ -131,6 +131,20 @@ type Database struct {
 	DiskUsedPercent           *int64                             `json:"disk_used_percent"`
 	PendingPlanID             *string                            `json:"pending_plan_id"`
 	TLSCertificateNotAfter    *time.Time                         `json:"tls_certificate_not_after"`
+	MaintenanceWindowDay      int64                              `json:"maintenance_window_day"`
+	MaintenanceWindowHourUTC  int64                              `json:"maintenance_window_hour_utc"`
+	AutoMinorVersionUpgrade   bool                               `json:"auto_minor_version_upgrade"`
+	BackupWindowHourUTC       int64                              `json:"backup_window_hour_utc"`
+	BackupRetentionDays       int64                              `json:"backup_retention_days"`
+	PITREnabled               bool                               `json:"pitr_enabled"`
+	EarliestRestorableTime    *time.Time                         `json:"earliest_restorable_time"`
+	LatestRestorableTime      *time.Time                         `json:"latest_restorable_time"`
+	Encrypted                 bool                               `json:"encrypted"`
+	KMSKeyID                  *string                            `json:"kms_key_id"`
+	InitialDatabaseName       *string                            `json:"initial_database_name"`
+	Charset                   *string                            `json:"charset"`
+	Collation                 *string                            `json:"collation"`
+	Timezone                  *string                            `json:"timezone"`
 }
 
 // CreateDatabaseRequest orders a database. AccessRules nil means the zone's
@@ -148,7 +162,21 @@ type CreateDatabaseRequest struct {
 	Password         string    `json:"password,omitempty"`
 	SourceSnapshotID string    `json:"source_snapshot_id,omitempty"`
 	// StorageGB is the data disk size; nil means the plan's disk_gb.
-	StorageGB *int64 `json:"storage_gb,omitempty"`
+	StorageGB                *int64 `json:"storage_gb,omitempty"`
+	MaintenanceWindowDay     *int64 `json:"maintenance_window_day,omitempty"`
+	MaintenanceWindowHourUTC *int64 `json:"maintenance_window_hour_utc,omitempty"`
+	AutoMinorVersionUpgrade  *bool  `json:"auto_minor_version_upgrade,omitempty"`
+	BackupWindowHourUTC      *int64 `json:"backup_window_hour_utc,omitempty"`
+	BackupRetentionDays      *int64 `json:"backup_retention_days,omitempty"`
+	PITREnabled              *bool  `json:"pitr_enabled,omitempty"`
+	RestoreFromDatabaseID    string `json:"restore_from_database_id,omitempty"`
+	RestoreTargetTime        string `json:"restore_target_time,omitempty"`
+	Encrypted                *bool  `json:"encrypted,omitempty"`
+	KMSKeyID                 string `json:"kms_key_id,omitempty"`
+	InitialDatabaseName      string `json:"initial_database_name,omitempty"`
+	Charset                  string `json:"charset,omitempty"`
+	Collation                string `json:"collation,omitempty"`
+	Timezone                 string `json:"timezone,omitempty"`
 }
 
 // DatabaseOrderReference is the 202 body of a database create. Password is set
@@ -416,9 +444,15 @@ func (c *Client) WaitForDatabaseOrder(ctx context.Context, id string) (*Database
 
 // UpdateDatabaseRequest updates mutable database metadata in place.
 type UpdateDatabaseRequest struct {
-	Name               *string            `json:"name,omitempty"`
-	DeletionProtection *bool              `json:"deletion_protection,omitempty"`
-	Tags               *map[string]string `json:"tags,omitempty"`
+	Name                     *string            `json:"name,omitempty"`
+	DeletionProtection       *bool              `json:"deletion_protection,omitempty"`
+	Tags                     *map[string]string `json:"tags,omitempty"`
+	MaintenanceWindowDay     *int64             `json:"maintenance_window_day,omitempty"`
+	MaintenanceWindowHourUTC *int64             `json:"maintenance_window_hour_utc,omitempty"`
+	AutoMinorVersionUpgrade  *bool              `json:"auto_minor_version_upgrade,omitempty"`
+	BackupWindowHourUTC      *int64             `json:"backup_window_hour_utc,omitempty"`
+	BackupRetentionDays      *int64             `json:"backup_retention_days,omitempty"`
+	PITREnabled              *bool              `json:"pitr_enabled,omitempty"`
 }
 
 // GetDatabaseCACertificate returns the PEM-encoded managed database root CA.
