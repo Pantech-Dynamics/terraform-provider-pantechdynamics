@@ -12,6 +12,7 @@ import (
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/certificates"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/cloudproviders"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/containerrepositories"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/databasecacert"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/databaseengines"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/diskofferings"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/dnsrecords"
@@ -298,6 +299,7 @@ func (p *PantechDynamicsProvider) DataSources(_ context.Context) []func() dataso
 		containerrepositories.New,
 		containerrepositories.NewSingle,
 		cloudproviders.New,
+		databasecacert.New,
 		databaseengines.New,
 		diskofferings.New,
 		iam.NewActions,
@@ -311,6 +313,7 @@ func (p *PantechDynamicsProvider) DataSources(_ context.Context) []func() dataso
 		instanceaccess.New,
 		instancesizing.New,
 		kubernetesversions.New,
+		lookups.NewDatabase,
 		lookups.NewDNSZone,
 		lookups.NewDomain,
 		lookups.NewInstance,
