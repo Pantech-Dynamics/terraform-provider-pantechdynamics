@@ -309,6 +309,14 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Optional:    true,
 				Computed:    true,
 			},
+			"parameter_group_status": schema.StringAttribute{
+				Description: "Whether the database runs the attached parameter group's current values: `pending` (applied within minutes of attaching or editing the group), `applied`, or `failed` (the database refused them and kept its previous values). Null without a group.",
+				Computed:    true,
+			},
+			"parameter_group_error": schema.StringAttribute{
+				Description: "Why the parameters were not applied when `parameter_group_status` is `failed`, for example `INVALID_PARAMETER`; otherwise null.",
+				Computed:    true,
+			},
 			"pending_reboot": schema.BoolAttribute{
 				Description: "True when static parameter changes require a reboot to take effect.",
 				Computed:    true,

@@ -16,63 +16,65 @@ import (
 // model maps the resource's attributes to Go. PasswordWO is write-only: it is in
 // the configuration only, and always null in plan and state.
 type model struct {
-	ID                types.String   `tfsdk:"id"`
-	Name              types.String   `tfsdk:"name"`
-	Engine            types.String   `tfsdk:"engine"`
-	Version           types.String   `tfsdk:"version"`
-	PlanSlug          types.String   `tfsdk:"plan_slug"`
-	ZoneID            types.String   `tfsdk:"zone_id"`
-	SubnetID          types.String   `tfsdk:"subnet_id"`
-	AdminUsername     types.String   `tfsdk:"admin_username"`
-	AccessRules       types.Set      `tfsdk:"access_rules"`
-	SecurityGroupIDs  types.Set      `tfsdk:"security_group_ids"`
-	EffectiveRules    types.List     `tfsdk:"effective_access_rules"`
-	IgnoredRules      types.List     `tfsdk:"ignored_security_group_rules"`
-	DesiredState      types.String   `tfsdk:"desired_state"`
-	PasswordWO        types.String   `tfsdk:"password_wo"`
-	PasswordWOVersion types.Int64    `tfsdk:"password_wo_version"`
-	PlanID            types.String   `tfsdk:"plan_id"`
-	Port              types.Int64    `tfsdk:"port"`
-	Hostname          types.String   `tfsdk:"hostname"`
-	PrivateIP         types.String   `tfsdk:"private_ip"`
-	StorageGB         types.Int64    `tfsdk:"storage_gb"`
-	DataVolumeSizeGB   types.Int64    `tfsdk:"data_volume_size_gb"`
-	SourceSnapshotID   types.String   `tfsdk:"source_snapshot_id"`
-	FinalSnapshotName  types.String   `tfsdk:"final_snapshot_name"`
-	TLSRequired        types.Bool     `tfsdk:"tls_required"`
-	DeletionProtection       types.Bool     `tfsdk:"deletion_protection"`
-	Tags                     types.Map      `tfsdk:"tags"`
-	MaintenanceWindowDay     types.Int64    `tfsdk:"maintenance_window_day"`
-	MaintenanceWindowHourUTC types.Int64    `tfsdk:"maintenance_window_hour_utc"`
-	AutoMinorVersionUpgrade  types.Bool     `tfsdk:"auto_minor_version_upgrade"`
-	BackupWindowHourUTC      types.Int64    `tfsdk:"backup_window_hour_utc"`
-	BackupRetentionDays      types.Int64    `tfsdk:"backup_retention_days"`
-	PITREnabled              types.Bool     `tfsdk:"pitr_enabled"`
-	RestoreFromDatabaseID    types.String   `tfsdk:"restore_from_database_id"`
-	RestoreTargetTime        types.String   `tfsdk:"restore_target_time"`
-	Encrypted                types.Bool     `tfsdk:"encrypted"`
-	KMSKeyID                 types.String   `tfsdk:"kms_key_id"`
-	InitialDatabaseName      types.String   `tfsdk:"initial_database_name"`
-	Charset                  types.String   `tfsdk:"charset"`
-	Collation                 types.String   `tfsdk:"collation"`
-	Timezone                  types.String   `tfsdk:"timezone"`
-	PrimaryDatabaseID         types.String   `tfsdk:"primary_database_id"`
-	ReplicaRole               types.String   `tfsdk:"replica_role"`
-	ReplicationDelaySeconds   types.Int64    `tfsdk:"replication_delay_seconds"`
-	HAEnabled                 types.Bool     `tfsdk:"ha_enabled"`
-	StandbyZoneID             types.String   `tfsdk:"standby_zone_id"`
-	PoolingEnabled            types.Bool     `tfsdk:"pooling_enabled"`
-	PoolMode                  types.String   `tfsdk:"pool_mode"`
-	PoolSize                  types.Int64    `tfsdk:"pool_size"`
-	PooledPort                types.Int64    `tfsdk:"pooled_port"`
-	PooledHostname            types.String   `tfsdk:"pooled_hostname"`
-	StorageAutoscalingEnabled types.Bool     `tfsdk:"storage_autoscaling_enabled"`
-	MaxStorageGB              types.Int64    `tfsdk:"max_storage_gb"`
-	StorageTier               types.String   `tfsdk:"storage_tier"`
-	ProvisionedIOPS           types.Int64    `tfsdk:"provisioned_iops"`
-	CustomPort                types.Int64    `tfsdk:"custom_port"`
-	PrivateLinkEnabled        types.Bool     `tfsdk:"private_link_enabled"`
+	ID                               types.String   `tfsdk:"id"`
+	Name                             types.String   `tfsdk:"name"`
+	Engine                           types.String   `tfsdk:"engine"`
+	Version                          types.String   `tfsdk:"version"`
+	PlanSlug                         types.String   `tfsdk:"plan_slug"`
+	ZoneID                           types.String   `tfsdk:"zone_id"`
+	SubnetID                         types.String   `tfsdk:"subnet_id"`
+	AdminUsername                    types.String   `tfsdk:"admin_username"`
+	AccessRules                      types.Set      `tfsdk:"access_rules"`
+	SecurityGroupIDs                 types.Set      `tfsdk:"security_group_ids"`
+	EffectiveRules                   types.List     `tfsdk:"effective_access_rules"`
+	IgnoredRules                     types.List     `tfsdk:"ignored_security_group_rules"`
+	DesiredState                     types.String   `tfsdk:"desired_state"`
+	PasswordWO                       types.String   `tfsdk:"password_wo"`
+	PasswordWOVersion                types.Int64    `tfsdk:"password_wo_version"`
+	PlanID                           types.String   `tfsdk:"plan_id"`
+	Port                             types.Int64    `tfsdk:"port"`
+	Hostname                         types.String   `tfsdk:"hostname"`
+	PrivateIP                        types.String   `tfsdk:"private_ip"`
+	StorageGB                        types.Int64    `tfsdk:"storage_gb"`
+	DataVolumeSizeGB                 types.Int64    `tfsdk:"data_volume_size_gb"`
+	SourceSnapshotID                 types.String   `tfsdk:"source_snapshot_id"`
+	FinalSnapshotName                types.String   `tfsdk:"final_snapshot_name"`
+	TLSRequired                      types.Bool     `tfsdk:"tls_required"`
+	DeletionProtection               types.Bool     `tfsdk:"deletion_protection"`
+	Tags                             types.Map      `tfsdk:"tags"`
+	MaintenanceWindowDay             types.Int64    `tfsdk:"maintenance_window_day"`
+	MaintenanceWindowHourUTC         types.Int64    `tfsdk:"maintenance_window_hour_utc"`
+	AutoMinorVersionUpgrade          types.Bool     `tfsdk:"auto_minor_version_upgrade"`
+	BackupWindowHourUTC              types.Int64    `tfsdk:"backup_window_hour_utc"`
+	BackupRetentionDays              types.Int64    `tfsdk:"backup_retention_days"`
+	PITREnabled                      types.Bool     `tfsdk:"pitr_enabled"`
+	RestoreFromDatabaseID            types.String   `tfsdk:"restore_from_database_id"`
+	RestoreTargetTime                types.String   `tfsdk:"restore_target_time"`
+	Encrypted                        types.Bool     `tfsdk:"encrypted"`
+	KMSKeyID                         types.String   `tfsdk:"kms_key_id"`
+	InitialDatabaseName              types.String   `tfsdk:"initial_database_name"`
+	Charset                          types.String   `tfsdk:"charset"`
+	Collation                        types.String   `tfsdk:"collation"`
+	Timezone                         types.String   `tfsdk:"timezone"`
+	PrimaryDatabaseID                types.String   `tfsdk:"primary_database_id"`
+	ReplicaRole                      types.String   `tfsdk:"replica_role"`
+	ReplicationDelaySeconds          types.Int64    `tfsdk:"replication_delay_seconds"`
+	HAEnabled                        types.Bool     `tfsdk:"ha_enabled"`
+	StandbyZoneID                    types.String   `tfsdk:"standby_zone_id"`
+	PoolingEnabled                   types.Bool     `tfsdk:"pooling_enabled"`
+	PoolMode                         types.String   `tfsdk:"pool_mode"`
+	PoolSize                         types.Int64    `tfsdk:"pool_size"`
+	PooledPort                       types.Int64    `tfsdk:"pooled_port"`
+	PooledHostname                   types.String   `tfsdk:"pooled_hostname"`
+	StorageAutoscalingEnabled        types.Bool     `tfsdk:"storage_autoscaling_enabled"`
+	MaxStorageGB                     types.Int64    `tfsdk:"max_storage_gb"`
+	StorageTier                      types.String   `tfsdk:"storage_tier"`
+	ProvisionedIOPS                  types.Int64    `tfsdk:"provisioned_iops"`
+	CustomPort                       types.Int64    `tfsdk:"custom_port"`
+	PrivateLinkEnabled               types.Bool     `tfsdk:"private_link_enabled"`
 	ParameterGroupID                 types.String   `tfsdk:"parameter_group_id"`
+	ParameterGroupStatus             types.String   `tfsdk:"parameter_group_status"`
+	ParameterGroupError              types.String   `tfsdk:"parameter_group_error"`
 	PendingReboot                    types.Bool     `tfsdk:"pending_reboot"`
 	PerformanceInsightsEnabled       types.Bool     `tfsdk:"performance_insights_enabled"`
 	PerformanceInsightsRetentionDays types.Int64    `tfsdk:"performance_insights_retention_days"`
@@ -81,10 +83,10 @@ type model struct {
 	BackupReplicationRegion          types.String   `tfsdk:"backup_replication_region"`
 	AutoPauseMinutes                 types.Int64    `tfsdk:"auto_pause_minutes"`
 	ObservedState                    types.String   `tfsdk:"observed_state"`
-	FailureCode       types.String   `tfsdk:"failure_code"`
-	CreatedAt         types.String   `tfsdk:"created_at"`
-	UpdatedAt         types.String   `tfsdk:"updated_at"`
-	Timeouts          timeouts.Value `tfsdk:"timeouts"`
+	FailureCode                      types.String   `tfsdk:"failure_code"`
+	CreatedAt                        types.String   `tfsdk:"created_at"`
+	UpdatedAt                        types.String   `tfsdk:"updated_at"`
+	Timeouts                         timeouts.Value `tfsdk:"timeouts"`
 }
 
 // effectiveRuleType and ignoredRuleType are the object types of the two
@@ -120,42 +122,42 @@ type ignoredRuleModel struct {
 // omitted so the zone's default applies; an empty set is sent as [].
 func toCreateRequest(ctx context.Context, plan model, password string) (client.CreateDatabaseRequest, diag.Diagnostics) {
 	req := client.CreateDatabaseRequest{
-		Name:          plan.Name.ValueString(),
-		Engine:        plan.Engine.ValueString(),
-		Version:       plan.Version.ValueString(),
-		PlanSlug:      plan.PlanSlug.ValueString(),
-		ZoneID:        plan.ZoneID.ValueString(),
-		SubnetID:      knownString(plan.SubnetID),
-		AdminUsername:    knownString(plan.AdminUsername),
-		Password:         password,
-		SourceSnapshotID:         knownString(plan.SourceSnapshotID),
-		StorageGB:                resourcekit.IntPtr(plan.StorageGB),
-		MaintenanceWindowDay:     resourcekit.IntPtr(plan.MaintenanceWindowDay),
-		MaintenanceWindowHourUTC: resourcekit.IntPtr(plan.MaintenanceWindowHourUTC),
-		AutoMinorVersionUpgrade:  boolPtr(plan.AutoMinorVersionUpgrade),
-		BackupWindowHourUTC:      resourcekit.IntPtr(plan.BackupWindowHourUTC),
-		BackupRetentionDays:      resourcekit.IntPtr(plan.BackupRetentionDays),
-		PITREnabled:              boolPtr(plan.PITREnabled),
-		RestoreFromDatabaseID:    knownString(plan.RestoreFromDatabaseID),
-		RestoreTargetTime:        knownString(plan.RestoreTargetTime),
-		Encrypted:                boolPtr(plan.Encrypted),
-		KMSKeyID:                 knownString(plan.KMSKeyID),
-		InitialDatabaseName:      knownString(plan.InitialDatabaseName),
-		Charset:                  knownString(plan.Charset),
-		Collation:                 knownString(plan.Collation),
-		Timezone:                  knownString(plan.Timezone),
-		PrimaryDatabaseID:         knownString(plan.PrimaryDatabaseID),
-		ReplicationDelaySeconds:   resourcekit.IntPtr(plan.ReplicationDelaySeconds),
-		HAEnabled:                 boolPtr(plan.HAEnabled),
-		PoolingEnabled:            boolPtr(plan.PoolingEnabled),
-		PoolMode:                  knownString(plan.PoolMode),
-		PoolSize:                  resourcekit.IntPtr(plan.PoolSize),
-		StorageAutoscalingEnabled: boolPtr(plan.StorageAutoscalingEnabled),
-		MaxStorageGB:              resourcekit.IntPtr(plan.MaxStorageGB),
-		StorageTier:               knownString(plan.StorageTier),
-		ProvisionedIOPS:           resourcekit.IntPtr(plan.ProvisionedIOPS),
-		CustomPort:                resourcekit.IntPtr(plan.CustomPort),
-		PrivateLinkEnabled:        boolPtr(plan.PrivateLinkEnabled),
+		Name:                             plan.Name.ValueString(),
+		Engine:                           plan.Engine.ValueString(),
+		Version:                          plan.Version.ValueString(),
+		PlanSlug:                         plan.PlanSlug.ValueString(),
+		ZoneID:                           plan.ZoneID.ValueString(),
+		SubnetID:                         knownString(plan.SubnetID),
+		AdminUsername:                    knownString(plan.AdminUsername),
+		Password:                         password,
+		SourceSnapshotID:                 knownString(plan.SourceSnapshotID),
+		StorageGB:                        resourcekit.IntPtr(plan.StorageGB),
+		MaintenanceWindowDay:             resourcekit.IntPtr(plan.MaintenanceWindowDay),
+		MaintenanceWindowHourUTC:         resourcekit.IntPtr(plan.MaintenanceWindowHourUTC),
+		AutoMinorVersionUpgrade:          boolPtr(plan.AutoMinorVersionUpgrade),
+		BackupWindowHourUTC:              resourcekit.IntPtr(plan.BackupWindowHourUTC),
+		BackupRetentionDays:              resourcekit.IntPtr(plan.BackupRetentionDays),
+		PITREnabled:                      boolPtr(plan.PITREnabled),
+		RestoreFromDatabaseID:            knownString(plan.RestoreFromDatabaseID),
+		RestoreTargetTime:                knownString(plan.RestoreTargetTime),
+		Encrypted:                        boolPtr(plan.Encrypted),
+		KMSKeyID:                         knownString(plan.KMSKeyID),
+		InitialDatabaseName:              knownString(plan.InitialDatabaseName),
+		Charset:                          knownString(plan.Charset),
+		Collation:                        knownString(plan.Collation),
+		Timezone:                         knownString(plan.Timezone),
+		PrimaryDatabaseID:                knownString(plan.PrimaryDatabaseID),
+		ReplicationDelaySeconds:          resourcekit.IntPtr(plan.ReplicationDelaySeconds),
+		HAEnabled:                        boolPtr(plan.HAEnabled),
+		PoolingEnabled:                   boolPtr(plan.PoolingEnabled),
+		PoolMode:                         knownString(plan.PoolMode),
+		PoolSize:                         resourcekit.IntPtr(plan.PoolSize),
+		StorageAutoscalingEnabled:        boolPtr(plan.StorageAutoscalingEnabled),
+		MaxStorageGB:                     resourcekit.IntPtr(plan.MaxStorageGB),
+		StorageTier:                      knownString(plan.StorageTier),
+		ProvisionedIOPS:                  resourcekit.IntPtr(plan.ProvisionedIOPS),
+		CustomPort:                       resourcekit.IntPtr(plan.CustomPort),
+		PrivateLinkEnabled:               boolPtr(plan.PrivateLinkEnabled),
 		ParameterGroupID:                 knownString(plan.ParameterGroupID),
 		PerformanceInsightsEnabled:       boolPtr(plan.PerformanceInsightsEnabled),
 		PerformanceInsightsRetentionDays: resourcekit.IntPtr(plan.PerformanceInsightsRetentionDays),
@@ -208,63 +210,65 @@ func fromAPIResponse(prev model, db *client.Database) (model, diag.Diagnostics) 
 		desired = types.StringValue(db.DesiredState)
 	}
 	return model{
-		ID:                types.StringValue(db.ID),
-		Name:              types.StringValue(db.Name),
-		Engine:            types.StringValue(db.Engine),
-		Version:           types.StringValue(db.Version),
-		PlanSlug:          nullIfUnknown(prev.PlanSlug),
-		ZoneID:            types.StringValue(db.ZoneID),
-		SubnetID:          resourcekit.OptionalString(db.SubnetID),
-		AdminUsername:     types.StringValue(db.AdminUsername),
-		AccessRules:       rules,
-		SecurityGroupIDs:  groups,
-		EffectiveRules:    effective,
-		IgnoredRules:      ignored,
-		DesiredState:      desired,
-		PasswordWO:        types.StringNull(),
-		PasswordWOVersion: prev.PasswordWOVersion,
-		PlanID:            types.StringValue(db.PlanID),
-		Port:              types.Int64Value(db.Port),
-		Hostname:          resourcekit.OptionalString(db.Hostname),
-		PrivateIP:         resourcekit.OptionalString(db.PrivateIP),
-		StorageGB:         types.Int64Value(storageOf(db)),
-		DataVolumeSizeGB:   types.Int64Value(db.DataVolumeSizeGB),
-		SourceSnapshotID:   prev.SourceSnapshotID,
-		FinalSnapshotName:  prev.FinalSnapshotName,
-		TLSRequired:              types.BoolValue(db.TLSRequired),
-		DeletionProtection:       types.BoolValue(db.DeletionProtection),
-		Tags:                     tagsFromAPI(ctx, db.Tags, &diags),
-		MaintenanceWindowDay:     types.Int64Value(db.MaintenanceWindowDay),
-		MaintenanceWindowHourUTC: types.Int64Value(db.MaintenanceWindowHourUTC),
-		AutoMinorVersionUpgrade:  types.BoolValue(db.AutoMinorVersionUpgrade),
-		BackupWindowHourUTC:      types.Int64Value(db.BackupWindowHourUTC),
-		BackupRetentionDays:      types.Int64Value(db.BackupRetentionDays),
-		PITREnabled:              types.BoolValue(db.PITREnabled),
-		RestoreFromDatabaseID:    prev.RestoreFromDatabaseID,
-		RestoreTargetTime:        prev.RestoreTargetTime,
-		Encrypted:                types.BoolValue(db.Encrypted),
-		KMSKeyID:                 resourcekit.OptionalString(db.KMSKeyID),
-		InitialDatabaseName:      resourcekit.OptionalString(db.InitialDatabaseName),
-		Charset:                  resourcekit.OptionalString(db.Charset),
-		Collation:                 resourcekit.OptionalString(db.Collation),
-		Timezone:                  resourcekit.OptionalString(db.Timezone),
-		PrimaryDatabaseID:         resourcekit.OptionalString(db.PrimaryDatabaseID),
-		ReplicaRole:               types.StringValue(db.ReplicaRole),
-		ReplicationDelaySeconds:   types.Int64Value(db.ReplicationDelaySeconds),
-		HAEnabled:                 types.BoolValue(db.HAEnabled),
-		StandbyZoneID:             resourcekit.OptionalString(db.StandbyZoneID),
-		PoolingEnabled:            types.BoolValue(db.PoolingEnabled),
-		PoolMode:                  types.StringValue(db.PoolMode),
-		PoolSize:                  types.Int64Value(db.PoolSize),
-		PooledPort:                optionalInt64(db.PooledPort),
-		PooledHostname:            resourcekit.OptionalString(db.PooledHostname),
-		StorageAutoscalingEnabled: types.BoolValue(db.StorageAutoscalingEnabled),
-		MaxStorageGB:              optionalInt64(db.MaxStorageGB),
-		StorageTier:               types.StringValue(db.StorageTier),
-		ProvisionedIOPS:           optionalInt64(db.ProvisionedIOPS),
-		CustomPort:                optionalInt64(db.CustomPort),
-		PrivateLinkEnabled:        types.BoolValue(db.PrivateLinkEnabled),
+		ID:                               types.StringValue(db.ID),
+		Name:                             types.StringValue(db.Name),
+		Engine:                           types.StringValue(db.Engine),
+		Version:                          types.StringValue(db.Version),
+		PlanSlug:                         nullIfUnknown(prev.PlanSlug),
+		ZoneID:                           types.StringValue(db.ZoneID),
+		SubnetID:                         resourcekit.OptionalString(db.SubnetID),
+		AdminUsername:                    types.StringValue(db.AdminUsername),
+		AccessRules:                      rules,
+		SecurityGroupIDs:                 groups,
+		EffectiveRules:                   effective,
+		IgnoredRules:                     ignored,
+		DesiredState:                     desired,
+		PasswordWO:                       types.StringNull(),
+		PasswordWOVersion:                prev.PasswordWOVersion,
+		PlanID:                           types.StringValue(db.PlanID),
+		Port:                             types.Int64Value(db.Port),
+		Hostname:                         resourcekit.OptionalString(db.Hostname),
+		PrivateIP:                        resourcekit.OptionalString(db.PrivateIP),
+		StorageGB:                        types.Int64Value(storageOf(db)),
+		DataVolumeSizeGB:                 types.Int64Value(db.DataVolumeSizeGB),
+		SourceSnapshotID:                 prev.SourceSnapshotID,
+		FinalSnapshotName:                prev.FinalSnapshotName,
+		TLSRequired:                      types.BoolValue(db.TLSRequired),
+		DeletionProtection:               types.BoolValue(db.DeletionProtection),
+		Tags:                             tagsFromAPI(ctx, db.Tags, &diags),
+		MaintenanceWindowDay:             types.Int64Value(db.MaintenanceWindowDay),
+		MaintenanceWindowHourUTC:         types.Int64Value(db.MaintenanceWindowHourUTC),
+		AutoMinorVersionUpgrade:          types.BoolValue(db.AutoMinorVersionUpgrade),
+		BackupWindowHourUTC:              types.Int64Value(db.BackupWindowHourUTC),
+		BackupRetentionDays:              types.Int64Value(db.BackupRetentionDays),
+		PITREnabled:                      types.BoolValue(db.PITREnabled),
+		RestoreFromDatabaseID:            prev.RestoreFromDatabaseID,
+		RestoreTargetTime:                prev.RestoreTargetTime,
+		Encrypted:                        types.BoolValue(db.Encrypted),
+		KMSKeyID:                         resourcekit.OptionalString(db.KMSKeyID),
+		InitialDatabaseName:              resourcekit.OptionalString(db.InitialDatabaseName),
+		Charset:                          resourcekit.OptionalString(db.Charset),
+		Collation:                        resourcekit.OptionalString(db.Collation),
+		Timezone:                         resourcekit.OptionalString(db.Timezone),
+		PrimaryDatabaseID:                resourcekit.OptionalString(db.PrimaryDatabaseID),
+		ReplicaRole:                      types.StringValue(db.ReplicaRole),
+		ReplicationDelaySeconds:          types.Int64Value(db.ReplicationDelaySeconds),
+		HAEnabled:                        types.BoolValue(db.HAEnabled),
+		StandbyZoneID:                    resourcekit.OptionalString(db.StandbyZoneID),
+		PoolingEnabled:                   types.BoolValue(db.PoolingEnabled),
+		PoolMode:                         types.StringValue(db.PoolMode),
+		PoolSize:                         types.Int64Value(db.PoolSize),
+		PooledPort:                       optionalInt64(db.PooledPort),
+		PooledHostname:                   resourcekit.OptionalString(db.PooledHostname),
+		StorageAutoscalingEnabled:        types.BoolValue(db.StorageAutoscalingEnabled),
+		MaxStorageGB:                     optionalInt64(db.MaxStorageGB),
+		StorageTier:                      types.StringValue(db.StorageTier),
+		ProvisionedIOPS:                  optionalInt64(db.ProvisionedIOPS),
+		CustomPort:                       optionalInt64(db.CustomPort),
+		PrivateLinkEnabled:               types.BoolValue(db.PrivateLinkEnabled),
 		ParameterGroupID:                 resourcekit.OptionalString(db.ParameterGroupID),
+		ParameterGroupStatus:             resourcekit.OptionalString(db.ParameterGroupStatus),
+		ParameterGroupError:              resourcekit.OptionalString(db.ParameterGroupError),
 		PendingReboot:                    types.BoolValue(db.PendingReboot),
 		PerformanceInsightsEnabled:       types.BoolValue(db.PerformanceInsightsEnabled),
 		PerformanceInsightsRetentionDays: types.Int64Value(db.PerformanceInsightsRetentionDays),
@@ -273,10 +277,10 @@ func fromAPIResponse(prev model, db *client.Database) (model, diag.Diagnostics) 
 		BackupReplicationRegion:          resourcekit.OptionalString(db.BackupReplicationRegion),
 		AutoPauseMinutes:                 types.Int64Value(db.AutoPauseMinutes),
 		ObservedState:                    types.StringValue(db.ObservedState),
-		FailureCode:       resourcekit.OptionalString(db.FailureCode),
-		CreatedAt:         resourcekit.Timestamp(db.CreatedAt),
-		UpdatedAt:         resourcekit.Timestamp(db.UpdatedAt),
-		Timeouts:          prev.Timeouts,
+		FailureCode:                      resourcekit.OptionalString(db.FailureCode),
+		CreatedAt:                        resourcekit.Timestamp(db.CreatedAt),
+		UpdatedAt:                        resourcekit.Timestamp(db.UpdatedAt),
+		Timeouts:                         prev.Timeouts,
 	}, diags
 }
 
@@ -375,6 +379,8 @@ func pendingModel(plan model, id, adminUsername string) model {
 		m.PrivateLinkEnabled = types.BoolValue(false)
 	}
 	m.ParameterGroupID = nullIfUnknown(m.ParameterGroupID)
+	m.ParameterGroupStatus = nullIfUnknown(m.ParameterGroupStatus)
+	m.ParameterGroupError = nullIfUnknown(m.ParameterGroupError)
 	m.PendingReboot = types.BoolValue(false)
 	if m.PerformanceInsightsEnabled.IsUnknown() {
 		m.PerformanceInsightsEnabled = types.BoolValue(false)
