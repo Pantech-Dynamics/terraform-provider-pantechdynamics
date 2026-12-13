@@ -129,9 +129,9 @@ output "orders_connection" {
 - `performance_insights_enabled` (Boolean) Enable Performance Insights query telemetry. Updated in place.
 - `performance_insights_retention_days` (Number) Retention period in days for Performance Insights data. Updated in place.
 - `pitr_enabled` (Boolean) Enable continuous point-in-time recovery archiving. Updated in place.
-- `pool_mode` (String) Connection pooling mode: transaction, session, or statement.
-- `pool_size` (Number) Default server connection pool size (1-500).
-- `pooling_enabled` (Boolean) Enable managed connection pooling (PgBouncer / ProxySQL).
+- `pool_mode` (String) Connection pooling mode: `transaction` (the default) or `session`. Updated in place.
+- `pool_size` (Number) Server connections the pooler keeps per database and login, 1-500 (default 25). Updated in place.
+- `pooling_enabled` (Boolean) Run a connection pooler on the database's server: PgBouncer on PostgreSQL (port 6432), ProxySQL on MySQL and MariaDB (port 6033), at the database's hostname, with the same logins and TLS. Turned on once the database is running, and updated in place. Billed while it runs: the database's vCPUs, at least 2, at USD 0.0165 per vCPU-hour.
 - `primary_database_id` (String) Optional primary database id (db_...) to create an in-region read replica. Changing it replaces the database.
 - `private_link_enabled` (Boolean) Enable cross-VPC private endpoint sharing. Updated in place.
 - `provisioned_iops` (Number) Provisioned IOPS when storage_tier is provisioned_iops. Updated in place.
@@ -162,8 +162,8 @@ output "orders_connection" {
 - `parameter_group_status` (String) Whether the database runs the attached parameter group's current values: `pending` (applied within minutes of attaching or editing the group), `applied`, or `failed` (the database refused them and kept its previous values). Null without a group.
 - `pending_reboot` (Boolean) True when static parameter changes require a reboot to take effect.
 - `plan_id` (String) Identifier of the plan the database runs on.
-- `pooled_hostname` (String) Dedicated pooled connection hostname, when enabled.
-- `pooled_port` (Number) TCP port of the managed connection pooler, when enabled.
+- `pooled_hostname` (String) Always null: the pooler runs at the database's own hostname, on `pooled_port`.
+- `pooled_port` (Number) The pooler's port while it runs, at the database's hostname; null while it does not.
 - `port` (Number) TCP port the engine listens on, for example 5432 for PostgreSQL.
 - `private_ip` (String) Private IPv4 address of the database.
 - `replica_role` (String) Topology role reported by the platform: standalone, primary, replica, or ha_standby.

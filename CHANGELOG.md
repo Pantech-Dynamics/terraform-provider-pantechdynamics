@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+ENHANCEMENTS:
+
+- `pantechdynamics_database`: `pooling_enabled`, `pool_mode` and `pool_size` now run a connection pooler on the database's server (port 6432 on PostgreSQL, 6033 on MySQL and MariaDB, at the database's hostname, same logins and TLS) and are updated in place. On a new database the pooler is turned on once it runs; a stopped database is started for the change and stopped again. `pooled_port` is set once the pooler runs. `pool_mode` accepts `transaction` or `session` and `pool_size` 1-500, checked at plan time. The pooler is billed while it runs: the database's vCPUs, at least 2, at USD 0.0165 per vCPU-hour.
+
 ## 0.16.0 (2026-12-16)
 
 ENHANCEMENTS:

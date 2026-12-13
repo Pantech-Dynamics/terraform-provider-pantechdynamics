@@ -534,6 +534,23 @@ func (c *Client) UpdateDatabase(ctx context.Context, id string, req UpdateDataba
 }
 
 // ResizeDatabasePlan vertically scales a database to another active compute plan.
+// DatabasePoolingRequest turns a database's connection pooler on or off.
+// An empty PoolMode or a zero PoolSize leaves the server's default.
+type DatabasePoolingRequest struct {
+	Enabled  bool   `json:"enabled"`
+	PoolMode string `json:"pool_mode,omitempty"`
+	PoolSize int64  `json:"pool_size,omitempty"`
+}
+
+// ConfigureDatabasePooling sends a pooling change; follow the operation.
+func (c *Client) ConfigureDatabasePooling(ctx context.Context, id string, req DatabasePoolingRequest) (*OperationReference, error) {
+	var ref OperationReference
+	if err := c.do(ctx, http.MethodPut, databasePath(id)+"/pooling", req, &ref, replaySafe()); err != nil {
+		return nil, fmt.Errorf("configuring connection pooling on database %s: %w", id, err)
+	}
+	return &ref, nil
+}
+
 func (c *Client) ResizeDatabasePlan(ctx context.Context, id, planSlug string) (*OperationReference, error) {
 	var ref OperationReference
 	if err := c.do(ctx, http.MethodPost, databasePath(id)+"/resize", map[string]string{"plan_slug": planSlug}, &ref, replaySafe()); err != nil {

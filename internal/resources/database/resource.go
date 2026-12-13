@@ -46,6 +46,7 @@ type databaseAPI interface {
 	DeleteDatabaseWithFinalSnapshot(ctx context.Context, id, finalSnapshotName string) (*client.OperationReference, error)
 	UpdateDatabase(ctx context.Context, id string, req client.UpdateDatabaseRequest) (*client.Database, error)
 	ResizeDatabasePlan(ctx context.Context, id, planSlug string) (*client.OperationReference, error)
+	ConfigureDatabasePooling(ctx context.Context, id string, req client.DatabasePoolingRequest) (*client.OperationReference, error)
 	StartDatabase(ctx context.Context, id string) (*client.OperationReference, error)
 	StopDatabase(ctx context.Context, id string) (*client.OperationReference, error)
 	ReplaceDatabaseAccessRules(ctx context.Context, id string, cidrs []string) (*client.OperationReference, error)
@@ -251,26 +252,28 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Computed:    true,
 			},
 			"pooling_enabled": schema.BoolAttribute{
-				Description: "Enable managed connection pooling (PgBouncer / ProxySQL).",
+				Description: "Run a connection pooler on the database's server: PgBouncer on PostgreSQL (port 6432), ProxySQL on MySQL and MariaDB (port 6033), at the database's hostname, with the same logins and TLS. Turned on once the database is running, and updated in place. Billed while it runs: the database's vCPUs, at least 2, at USD 0.0165 per vCPU-hour.",
 				Optional:    true,
 				Computed:    true,
 			},
 			"pool_mode": schema.StringAttribute{
-				Description: "Connection pooling mode: transaction, session, or statement.",
+				Description: "Connection pooling mode: `transaction` (the default) or `session`. Updated in place.",
 				Optional:    true,
 				Computed:    true,
+				Validators:  []validator.String{resourcekit.OneOf("transaction", "session")},
 			},
 			"pool_size": schema.Int64Attribute{
-				Description: "Default server connection pool size (1-500).",
+				Description: "Server connections the pooler keeps per database and login, 1-500 (default 25). Updated in place.",
 				Optional:    true,
 				Computed:    true,
+				Validators:  []validator.Int64{resourcekit.IntBetween(1, 500)},
 			},
 			"pooled_port": schema.Int64Attribute{
-				Description: "TCP port of the managed connection pooler, when enabled.",
+				Description: "The pooler's port while it runs, at the database's hostname; null while it does not.",
 				Computed:    true,
 			},
 			"pooled_hostname": schema.StringAttribute{
-				Description: "Dedicated pooled connection hostname, when enabled.",
+				Description: "Always null: the pooler runs at the database's own hostname, on `pooled_port`.",
 				Computed:    true,
 			},
 			"storage_autoscaling_enabled": schema.BoolAttribute{
@@ -557,6 +560,19 @@ func (r *Resource) Create(ctx context.Context, req resource.CreateRequest, resp 
 			return
 		}
 	}
+	// Pooling needs the running database's certificate, so it is turned on
+	// once the database runs.
+	if plan.PoolingEnabled.ValueBool() {
+		if err := r.configurePooling(ctx, id, plan); err != nil {
+			addUpdateError(&resp.Diagnostics, "Error turning on connection pooling on the new database", id, err)
+			r.refresh(ctx, plan, id, &resp.State, &resp.Diagnostics)
+			return
+		}
+		r.refresh(ctx, plan, id, &resp.State, &resp.Diagnostics)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+	}
 	if plan.DesiredState.ValueString() != client.DatabaseStopped {
 		return
 	}
@@ -639,6 +655,7 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 	drRegionChanged := !plan.BackupReplicationRegion.IsUnknown() && !plan.BackupReplicationRegion.Equal(state.BackupReplicationRegion)
 	autoPauseChanged := !plan.AutoPauseMinutes.IsUnknown() && !plan.AutoPauseMinutes.Equal(state.AutoPauseMinutes)
 	planChanged := !plan.PlanSlug.IsUnknown() && !state.PlanSlug.IsNull() && !plan.PlanSlug.Equal(state.PlanSlug)
+	poolingChanged := poolingDiffers(plan, state)
 
 	if nameChanged || protectionChanged || tagsChanged || maintDayChanged || maintHourChanged || autoMinorChanged || backupHourChanged || backupRetChanged || pitrChanged || autoscaleChanged || maxStorageChanged || tierChanged || iopsChanged || privateLinkChanged || paramGroupChanged || piChanged || piRetChanged || auditChanged || iamChanged || drRegionChanged || autoPauseChanged {
 		var upd client.UpdateDatabaseRequest
@@ -772,6 +789,17 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 	if storageGrows {
 		if err := r.resizeStorage(ctx, id, plan.StorageGB.ValueInt64()); err != nil {
 			addUpdateError(&resp.Diagnostics, "Error growing the database storage", id, err)
+			r.refresh(ctx, state, id, &resp.State, &resp.Diagnostics)
+			return
+		}
+	}
+	if poolingChanged {
+		if err := r.applyPower(ctx, id, client.DatabaseRunning); err != nil {
+			addUpdateError(&resp.Diagnostics, "Error starting the database to change its connection pooling", id, err)
+			return
+		}
+		if err := r.configurePooling(ctx, id, plan); err != nil {
+			addUpdateError(&resp.Diagnostics, "Error changing the database's connection pooling", id, err)
 			r.refresh(ctx, state, id, &resp.State, &resp.Diagnostics)
 			return
 		}

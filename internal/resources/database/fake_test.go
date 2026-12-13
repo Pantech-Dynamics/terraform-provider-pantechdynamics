@@ -31,6 +31,7 @@ type fakeAPI struct {
 	resizes     []int64
 	resizeLags  bool // a resize stays pending until a WaitUntil, as one in flight does
 	actionOrder []string
+	poolings    []client.DatabasePoolingRequest
 }
 
 func now() *time.Time {
@@ -181,6 +182,30 @@ func (f *fakeAPI) ResizeDatabasePlan(_ context.Context, id, planSlug string) (*c
 	}
 	db.PlanID = planSlug
 	return &client.OperationReference{OperationID: "op_resize", ResourceID: id}, nil
+}
+
+// ConfigureDatabasePooling applies at once, as the server would once its
+// operation succeeds.
+func (f *fakeAPI) ConfigureDatabasePooling(_ context.Context, id string, req client.DatabasePoolingRequest) (*client.OperationReference, error) {
+	f.poolings = append(f.poolings, req)
+	f.actionOrder = append(f.actionOrder, "pooling")
+	db := f.find(id)
+	if db == nil {
+		return nil, fmt.Errorf("pooling: %w", client.ErrNotFound)
+	}
+	db.PoolingEnabled = req.Enabled
+	db.PooledPort = nil
+	if req.Enabled {
+		db.PoolMode, db.PoolSize = "transaction", 25
+		if req.PoolMode != "" {
+			db.PoolMode = req.PoolMode
+		}
+		if req.PoolSize > 0 {
+			db.PoolSize = req.PoolSize
+		}
+		db.PooledPort = ptr(int64(6432))
+	}
+	return &client.OperationReference{OperationID: "op_pooling", ResourceID: id}, nil
 }
 
 func (f *fakeAPI) StartDatabase(_ context.Context, id string) (*client.OperationReference, error) {
