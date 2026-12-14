@@ -340,7 +340,7 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Computed:    true,
 			},
 			"iam_auth_enabled": schema.BoolAttribute{
-				Description: "Enable short-lived IAM token authentication. Updated in place.",
+				Description: "Allow 15-minute logins that act as one of the database's users (temporary logins, `POST /databases/{id}/iam-token`). Turning it off stops new ones; those already given out end on time. Updated in place.",
 				Optional:    true,
 				Computed:    true,
 			},

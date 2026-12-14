@@ -118,7 +118,7 @@ output "orders_connection" {
 - `encrypted` (Boolean) Enable volume encryption at rest on the database data disk. Changing it replaces the database.
 - `final_snapshot_name` (String) Optional name for a retained final snapshot taken immediately before deleting the database.
 - `ha_enabled` (Boolean) Enable Multi-AZ high availability with a synchronous standby. Changing it replaces the database.
-- `iam_auth_enabled` (Boolean) Enable short-lived IAM token authentication. Updated in place.
+- `iam_auth_enabled` (Boolean) Allow 15-minute logins that act as one of the database's users (temporary logins, `POST /databases/{id}/iam-token`). Turning it off stops new ones; those already given out end on time. Updated in place.
 - `initial_database_name` (String) Optional initial logical database name (defaults to defaultdb). Changing it replaces the database.
 - `kms_key_id` (String) Optional key identifier for encrypted database storage. Changing it replaces the database.
 - `maintenance_window_day` (Number) Preferred weekly maintenance day (0=Sunday .. 6=Saturday). Updated in place.
