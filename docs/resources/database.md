@@ -91,16 +91,15 @@ output "orders_connection" {
 
 ### Required
 
-> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
-
 - `engine` (String) Database engine: "postgresql", "mysql" or "mariadb". See the pantechdynamics_database_engines data source. Changing it replaces the database.
 - `name` (String) Name of the database, 1 to 255 characters, unique in the account. Can be updated in place.
-- `password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Admin password, 16 to 128 printable ASCII characters with no spaces, quotes or backslashes. Write-only: Terraform sends it to the API and never stores it in plan or state, and the API never returns it. Requires Terraform 1.11 or later. It is required because a password the API generates is returned only once and could not be kept out of state. Terraform cannot see a change to a write-only value: to change the password, change password_wo and increase password_wo_version together. Read it from a secret store or an ephemeral resource, not a literal.
 - `plan_slug` (String) Plan that sizes the database (vCPU, memory, and the plan's disk_gb as the data volume), from the pantechdynamics_plans data source. Changing it vertically resizes the database in place.
 - `version` (String) Engine version line, for example "18", from the pantechdynamics_database_engines data source. Changing it replaces the database.
 - `zone_id` (String) Zone to create the database in, for example "af-abj-2" (a VPC zone, which needs subnet_id) or "af-abj-1" (a standard zone, which takes no subnet_id). See the pantechdynamics_regions data source. Changing it replaces the database.
 
 ### Optional
+
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
 
 - `access_rules` (Set of String) IPv4 CIDRs allowed to connect to the engine's port, at most 50, each /8 to /32 with its host bits clear (10.0.1.0/24, not 10.0.1.7/24) and each once (0.0.0.0/0 is refused). Together with the ranges security_group_ids adds, a database takes at most 1024 ranges. This is the database's own allow-list (security_group_ids can add more ranges; effective_access_rules shows the result): changing it replaces every rule in place, and removing a CIDR also ends connections already open from it. Omit it to keep the zone's default (the subnet's VPC CIDR in a VPC zone, none in a standard zone) and whatever the platform reports; set [] for no access.
 - `admin_username` (String) Admin login to connect with: 3 to 32 lowercase letters, digits or underscores, starting with a letter. Reserved names are refused: root, postgres, public, none, all, user, sys, system, replication, current_user, current_role and session_user, and any name starting with pg_, mysql, mariadb or pantech. Defaults to "dbadmin". It is not a superuser: on PostgreSQL and MySQL it can create further users and databases; on MariaDB it is the only login. Changing it replaces the database.
@@ -117,7 +116,7 @@ output "orders_connection" {
 - `desired_state` (String) Whether the database should be "running" or "stopped". Defaults to "running". Changing it starts or stops the database in place. A password change needs it running, so it is started for the change and stopped again if it should be stopped.
 - `encrypted` (Boolean) Enable volume encryption at rest on the database data disk. Changing it replaces the database.
 - `final_snapshot_name` (String) Optional name for a retained final snapshot taken immediately before deleting the database.
-- `ha_enabled` (Boolean) Enable Multi-AZ high availability with a synchronous standby. Changing it replaces the database.
+- `ha_enabled` (Boolean) Keep a standby, a copy on another server host in the same zone, to fail over to. The standby is billed as a second database of the same plan. Not offered in zones with private networks, nor on a read replica. It protects against a server host failing, not the loss of a zone. Changing it replaces the database.
 - `iam_auth_enabled` (Boolean) Allow 15-minute logins that act as one of the database's users (temporary logins, `POST /databases/{id}/iam-token`). Turning it off stops new ones; those already given out end on time. Updated in place.
 - `initial_database_name` (String) Optional initial logical database name (defaults to defaultdb). Changing it replaces the database.
 - `kms_key_id` (String) Optional key identifier for encrypted database storage. Changing it replaces the database.
@@ -125,6 +124,7 @@ output "orders_connection" {
 - `maintenance_window_hour_utc` (Number) Preferred weekly maintenance hour in UTC (0-23). Updated in place.
 - `max_storage_gb` (Number) Maximum storage cap in GB for autoscaling. Updated in place.
 - `parameter_group_id` (String) Optional parameter group id (dbpg_...) attached to this database. Updated in place.
+- `password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Admin password, 16 to 128 printable ASCII characters with no spaces, quotes or backslashes. Write-only: Terraform sends it to the API and never stores it in plan or state, and the API never returns it. Requires Terraform 1.11 or later. It is required, except on a read replica (primary_database_id set), which signs in with its primary's password and must not set it: a password the API generates is returned only once and could not be kept out of state. Terraform cannot see a change to a write-only value: to change the password, change password_wo and increase password_wo_version together. Read it from a secret store or an ephemeral resource, not a literal.
 - `password_wo_version` (Number) Any number that you change whenever password_wo changes. A change sets the database's admin password to password_wo in place (the database must be running, and is started for it if needed). After an import it holds no value, so setting it sets the password.
 - `performance_insights_enabled` (Boolean) Enable Performance Insights query telemetry. Updated in place.
 - `performance_insights_retention_days` (Number) Retention period in days for Performance Insights data. Updated in place.
@@ -132,10 +132,10 @@ output "orders_connection" {
 - `pool_mode` (String) Connection pooling mode: `transaction` (the default) or `session`. Updated in place.
 - `pool_size` (Number) Server connections the pooler keeps per database and login, 1-500 (default 25). Updated in place.
 - `pooling_enabled` (Boolean) Run a connection pooler on the database's server: PgBouncer on PostgreSQL (port 6432), ProxySQL on MySQL and MariaDB (port 6033), at the database's hostname, with the same logins and TLS. Turned on once the database is running, and updated in place. Billed while it runs: the database's vCPUs, at least 2, at USD 0.0165 per vCPU-hour.
-- `primary_database_id` (String) Optional primary database id (db_...) to create an in-region read replica. Changing it replaces the database.
+- `primary_database_id` (String) Set to a database's id (db_...) to make this database a read replica of it: a database of its own, with its own hostname, that copies the primary and then follows it, read only, on a different server. engine, version, zone_id and subnet_id must be the primary's; the admin login and password are the primary's, so do not set password_wo. It is billed like any database of its plan. A primary with read replicas cannot be deleted. Changing it replaces the database.
 - `private_link_enabled` (Boolean) Enable cross-VPC private endpoint sharing. Updated in place.
 - `provisioned_iops` (Number) Provisioned IOPS when storage_tier is provisioned_iops. Updated in place.
-- `replication_delay_seconds` (Number) Optional replication apply delay in seconds for read replicas. Changing it replaces the database.
+- `replication_delay_seconds` (Number) Replication apply delay in seconds for a read replica. Only 0 is accepted for now. Changing it replaces the database.
 - `restore_from_database_id` (String) Optional source database id (db_...) for point-in-time recovery. Changing it replaces the database.
 - `restore_target_time` (String) Optional RFC 3339 target timestamp for point-in-time recovery. Changing it replaces the database.
 - `security_group_ids` (Set of String) Ids of up to 5 of your security groups (the 1024-range limit of access_rules counts their ranges too), from pantechdynamics_security_group, whose rules add allowed ranges alongside access_rules. Only ingress rules for tcp or all protocols whose ports include the engine's port and whose CIDR is IPv4 /8 or longer count; every other rule is listed in ignored_security_group_rules. The groups are never attached to the database server, and when a group's rules change the database follows automatically. Changing this list replaces the whole set in place; [] detaches every group. A group cannot be deleted while a database uses it.
@@ -166,8 +166,8 @@ output "orders_connection" {
 - `pooled_port` (Number) The pooler's port while it runs, at the database's hostname; null while it does not.
 - `port` (Number) TCP port the engine listens on, for example 5432 for PostgreSQL.
 - `private_ip` (String) Private IPv4 address of the database.
-- `replica_role` (String) Topology role reported by the platform: standalone, primary, replica, or ha_standby.
-- `standby_zone_id` (String) Zone or fault domain of the synchronous standby node, when HA is enabled.
+- `replica_role` (String) `replica` for a read replica, else `standalone`.
+- `standby_zone_id` (String) Zone of the standby (the database's own zone, on another server host), or null when the database has none.
 - `tls_required` (Boolean) True when the database enforces verified TLS 1.2+ and refuses plaintext connections.
 - `updated_at` (String) When the database was last changed, in RFC 3339 UTC, to the second.
 

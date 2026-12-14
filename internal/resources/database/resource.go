@@ -226,29 +226,29 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				PlanModifiers: replace,
 			},
 			"primary_database_id": schema.StringAttribute{
-				Description:   "Optional primary database id (db_...) to create an in-region read replica. Changing it replaces the database.",
+				Description:   "Set to a database's id (db_...) to make this database a read replica of it: a database of its own, with its own hostname, that copies the primary and then follows it, read only, on a different server. engine, version, zone_id and subnet_id must be the primary's; the admin login and password are the primary's, so do not set password_wo. It is billed like any database of its plan. A primary with read replicas cannot be deleted. Changing it replaces the database.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: replace,
 			},
 			"replica_role": schema.StringAttribute{
-				Description: "Topology role reported by the platform: standalone, primary, replica, or ha_standby.",
+				Description: "`replica` for a read replica, else `standalone`.",
 				Computed:    true,
 			},
 			"replication_delay_seconds": schema.Int64Attribute{
-				Description:   "Optional replication apply delay in seconds for read replicas. Changing it replaces the database.",
+				Description:   "Replication apply delay in seconds for a read replica. Only 0 is accepted for now. Changing it replaces the database.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.Int64{int64planmodifier.RequiresReplace()},
 			},
 			"ha_enabled": schema.BoolAttribute{
-				Description:   "Enable Multi-AZ high availability with a synchronous standby. Changing it replaces the database.",
+				Description:   "Keep a standby, a copy on another server host in the same zone, to fail over to. The standby is billed as a second database of the same plan. Not offered in zones with private networks, nor on a read replica. It protects against a server host failing, not the loss of a zone. Changing it replaces the database.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
 			},
 			"standby_zone_id": schema.StringAttribute{
-				Description: "Zone or fault domain of the synchronous standby node, when HA is enabled.",
+				Description: "Zone of the standby (the database's own zone, on another server host), or null when the database has none.",
 				Computed:    true,
 			},
 			"pooling_enabled": schema.BoolAttribute{
@@ -412,8 +412,8 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Validators:  []validator.String{resourcekit.OneOf(client.DatabaseRunning, client.DatabaseStopped)},
 			},
 			"password_wo": schema.StringAttribute{
-				Description: "Admin password, 16 to 128 printable ASCII characters with no spaces, quotes or backslashes. Write-only: Terraform sends it to the API and never stores it in plan or state, and the API never returns it. Requires Terraform 1.11 or later. It is required because a password the API generates is returned only once and could not be kept out of state. Terraform cannot see a change to a write-only value: to change the password, change password_wo and increase password_wo_version together. Read it from a secret store or an ephemeral resource, not a literal.",
-				Required:    true,
+				Description: "Admin password, 16 to 128 printable ASCII characters with no spaces, quotes or backslashes. Write-only: Terraform sends it to the API and never stores it in plan or state, and the API never returns it. Requires Terraform 1.11 or later. It is required, except on a read replica (primary_database_id set), which signs in with its primary's password and must not set it: a password the API generates is returned only once and could not be kept out of state. Terraform cannot see a change to a write-only value: to change the password, change password_wo and increase password_wo_version together. Read it from a secret store or an ephemeral resource, not a literal.",
+				Optional:    true,
 				Sensitive:   true,
 				WriteOnly:   true,
 				Validators:  []validator.String{passwordValidator{}},
@@ -505,7 +505,7 @@ func (r *Resource) Create(ctx context.Context, req resource.CreateRequest, resp 
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	password, ok := configPassword(ctx, req.Config, &resp.Diagnostics)
+	password, ok := createPassword(ctx, req.Config, plan, &resp.Diagnostics)
 	if !ok {
 		return
 	}
@@ -894,6 +894,25 @@ func configPassword(ctx context.Context, cfg tfsdk.Config, diags *diag.Diagnosti
 		return "", false
 	}
 	return pw.ValueString(), true
+}
+
+// createPassword is password_wo for a database, and nothing for a read
+// replica, which signs in with its primary's password: the API refuses one.
+func createPassword(ctx context.Context, cfg tfsdk.Config, plan model, diags *diag.Diagnostics) (string, bool) {
+	if plan.PrimaryDatabaseID.IsNull() || plan.PrimaryDatabaseID.IsUnknown() {
+		return configPassword(ctx, cfg, diags)
+	}
+	var pw types.String
+	diags.Append(cfg.GetAttribute(ctx, pathPassword, &pw)...)
+	if diags.HasError() {
+		return "", false
+	}
+	if !pw.IsNull() {
+		diags.AddAttributeError(pathPassword, "A read replica takes no password",
+			"A read replica signs in with its primary's admin login and password. Remove password_wo.")
+		return "", false
+	}
+	return "", true
 }
 
 // withTimeout applies the configured timeout, or fallback, to ctx.

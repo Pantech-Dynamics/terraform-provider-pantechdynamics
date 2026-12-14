@@ -107,8 +107,36 @@ func create(t *testing.T, api *fakeAPI, a map[string]tftypes.Value) *resource.Cr
 
 func TestPasswordIsWriteOnlyAndSensitive(t *testing.T) {
 	attr := testSchema(t).Attributes["password_wo"]
-	if !attr.IsWriteOnly() || !attr.IsSensitive() || !attr.IsRequired() {
-		t.Fatalf("password_wo must be required, write-only and sensitive: %+v", attr)
+	if !attr.IsWriteOnly() || !attr.IsSensitive() || attr.IsRequired() {
+		t.Fatalf("password_wo must be optional (a replica has none), write-only and sensitive: %+v", attr)
+	}
+}
+
+// A read replica signs in with its primary's password: none is sent, and a
+// configured one is refused before anything is ordered.
+func TestCreateReplicaSendsNoPassword(t *testing.T) {
+	s := testSchema(t)
+	a := args("running", tftypes.NewValue(setType, nil))
+	a["primary_database_id"] = Str("db_src")
+	vals := map[string]tftypes.Value{"password_wo": tftypes.NewValue(tftypes.String, nil)}
+	for k, v := range a {
+		vals[k] = v
+	}
+	api := &fakeAPI{}
+	resp := &resource.CreateResponse{State: EmptyState(s)}
+	(&Resource{api: api}).Create(Ctx, resource.CreateRequest{Plan: planFor(s, a), Config: tfsdk.Config{Schema: s, Raw: Object(s, vals)}}, resp)
+	if resp.Diagnostics.HasError() {
+		t.Fatal(resp.Diagnostics)
+	}
+	if api.lastCreate.Password != "" || api.lastCreate.PrimaryDatabaseID != "db_src" {
+		t.Fatalf("create = %+v", api.lastCreate)
+	}
+
+	api = &fakeAPI{}
+	resp = &resource.CreateResponse{State: EmptyState(s)}
+	(&Resource{api: api}).Create(Ctx, resource.CreateRequest{Plan: planFor(s, a), Config: configFor(s, a, testPassword)}, resp)
+	if !resp.Diagnostics.HasError() || api.lastCreate.Name != "" {
+		t.Fatalf("replica with a password: %v, sent %+v", resp.Diagnostics, api.lastCreate)
 	}
 }
 
