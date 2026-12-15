@@ -175,19 +175,27 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Computed:    true,
 			},
 			"pitr_enabled": schema.BoolAttribute{
-				Description: "Enable continuous point-in-time recovery archiving. Updated in place.",
+				Description: "Keep the transaction log so a new database can be made as this one was at any second in its restore window. Needs backup_retention_days of 1 or more; turning it off deletes the kept log. Updated in place.",
 				Optional:    true,
 				Computed:    true,
 			},
 			"restore_from_database_id": schema.StringAttribute{
-				Description:   "Optional source database id (db_...) for point-in-time recovery. Changing it replaces the database.",
+				Description:   "Make this database a copy of another (db_...) as it was at restore_target_time. Set with restore_target_time, and the source's engine, version and zone_id. Changing it replaces the database.",
 				Optional:      true,
 				PlanModifiers: replace,
 			},
 			"restore_target_time": schema.StringAttribute{
-				Description:   "Optional RFC 3339 target timestamp for point-in-time recovery. Changing it replaces the database.",
+				Description:   "The second (RFC 3339) to copy restore_from_database_id at, inside its restore window. Changing it replaces the database.",
 				Optional:      true,
 				PlanModifiers: replace,
+			},
+			"earliest_restorable_time": schema.StringAttribute{
+				Description: "The earliest time (RFC 3339) a point-in-time copy of this database can be made at; null until the window opens.",
+				Computed:    true,
+			},
+			"latest_restorable_time": schema.StringAttribute{
+				Description: "The latest time (RFC 3339) a point-in-time copy of this database can be made at, usually 5 to 10 minutes behind now; null until the window opens.",
+				Computed:    true,
 			},
 			"encrypted": schema.BoolAttribute{
 				Description:   "Enable volume encryption at rest on the database data disk. Changing it replaces the database.",

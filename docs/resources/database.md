@@ -128,7 +128,7 @@ output "orders_connection" {
 - `password_wo_version` (Number) Any number that you change whenever password_wo changes. A change sets the database's admin password to password_wo in place (the database must be running, and is started for it if needed). After an import it holds no value, so setting it sets the password.
 - `performance_insights_enabled` (Boolean) Enable Performance Insights query telemetry. Updated in place.
 - `performance_insights_retention_days` (Number) Retention period in days for Performance Insights data. Updated in place.
-- `pitr_enabled` (Boolean) Enable continuous point-in-time recovery archiving. Updated in place.
+- `pitr_enabled` (Boolean) Keep the transaction log so a new database can be made as this one was at any second in its restore window. Needs backup_retention_days of 1 or more; turning it off deletes the kept log. Updated in place.
 - `pool_mode` (String) Connection pooling mode: `transaction` (the default) or `session`. Updated in place.
 - `pool_size` (Number) Server connections the pooler keeps per database and login, 1-500 (default 25). Updated in place.
 - `pooling_enabled` (Boolean) Run a connection pooler on the database's server: PgBouncer on PostgreSQL (port 6432), ProxySQL on MySQL and MariaDB (port 6033), at the database's hostname, with the same logins and TLS. Turned on once the database is running, and updated in place. Billed while it runs: the database's vCPUs, at least 2, at USD 0.0165 per vCPU-hour.
@@ -136,8 +136,8 @@ output "orders_connection" {
 - `private_link_enabled` (Boolean) Enable cross-VPC private endpoint sharing. Updated in place.
 - `provisioned_iops` (Number) Provisioned IOPS when storage_tier is provisioned_iops. Updated in place.
 - `replication_delay_seconds` (Number) Replication apply delay in seconds for a read replica. Only 0 is accepted for now. Changing it replaces the database.
-- `restore_from_database_id` (String) Optional source database id (db_...) for point-in-time recovery. Changing it replaces the database.
-- `restore_target_time` (String) Optional RFC 3339 target timestamp for point-in-time recovery. Changing it replaces the database.
+- `restore_from_database_id` (String) Make this database a copy of another (db_...) as it was at restore_target_time. Set with restore_target_time, and the source's engine, version and zone_id. Changing it replaces the database.
+- `restore_target_time` (String) The second (RFC 3339) to copy restore_from_database_id at, inside its restore window. Changing it replaces the database.
 - `security_group_ids` (Set of String) Ids of up to 5 of your security groups (the 1024-range limit of access_rules counts their ranges too), from pantechdynamics_security_group, whose rules add allowed ranges alongside access_rules. Only ingress rules for tcp or all protocols whose ports include the engine's port and whose CIDR is IPv4 /8 or longer count; every other rule is listed in ignored_security_group_rules. The groups are never attached to the database server, and when a group's rules change the database follows automatically. Changing this list replaces the whole set in place; [] detaches every group. A group cannot be deleted while a database uses it.
 - `source_snapshot_id` (String) Optional database snapshot id (snap_...) to restore the data volume from at creation. Changing it replaces the database.
 - `storage_autoscaling_enabled` (Boolean) Automatically grow data volume as disk usage rises. Updated in place.
@@ -152,11 +152,13 @@ output "orders_connection" {
 
 - `created_at` (String) When the database was created, in RFC 3339 UTC, to the second.
 - `data_volume_size_gb` (Number) Size of the data disk in GB as in place and billed. It changes once a storage resize completes.
+- `earliest_restorable_time` (String) The earliest time (RFC 3339) a point-in-time copy of this database can be made at; null until the window opens.
 - `effective_access_rules` (Attributes List) The allow-list as the database applies it: its own access_rules plus the ranges its security groups add, each range once under its first source. (see [below for nested schema](#nestedatt--effective_access_rules))
 - `failure_code` (String) Why the database failed, when it has.
 - `hostname` (String) Hostname to connect to, for example db-7k2q9x4m1a.af-abj-2.db.pantechdynamics.com. It resolves to a private address only.
 - `id` (String) Identifier of the database, starting with db_.
 - `ignored_security_group_rules` (Attributes List) Rules of the attached security groups that do not apply to the database, and why. (see [below for nested schema](#nestedatt--ignored_security_group_rules))
+- `latest_restorable_time` (String) The latest time (RFC 3339) a point-in-time copy of this database can be made at, usually 5 to 10 minutes behind now; null until the window opens.
 - `observed_state` (String) State of the database as the platform sees it, for example "running".
 - `parameter_group_error` (String) Why the parameters were not applied when `parameter_group_status` is `failed`, for example `INVALID_PARAMETER`; otherwise null.
 - `parameter_group_status` (String) Whether the database runs the attached parameter group's current values: `pending` (applied within minutes of attaching or editing the group), `applied`, or `failed` (the database refused them and kept its previous values). Null without a group.

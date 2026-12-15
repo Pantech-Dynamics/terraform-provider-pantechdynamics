@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -50,6 +51,8 @@ type model struct {
 	PITREnabled                      types.Bool     `tfsdk:"pitr_enabled"`
 	RestoreFromDatabaseID            types.String   `tfsdk:"restore_from_database_id"`
 	RestoreTargetTime                types.String   `tfsdk:"restore_target_time"`
+	EarliestRestorableTime           types.String   `tfsdk:"earliest_restorable_time"`
+	LatestRestorableTime             types.String   `tfsdk:"latest_restorable_time"`
 	Encrypted                        types.Bool     `tfsdk:"encrypted"`
 	KMSKeyID                         types.String   `tfsdk:"kms_key_id"`
 	InitialDatabaseName              types.String   `tfsdk:"initial_database_name"`
@@ -241,6 +244,8 @@ func fromAPIResponse(prev model, db *client.Database) (model, diag.Diagnostics) 
 		PITREnabled:                      types.BoolValue(db.PITREnabled),
 		RestoreFromDatabaseID:            prev.RestoreFromDatabaseID,
 		RestoreTargetTime:                prev.RestoreTargetTime,
+		EarliestRestorableTime:           restorableTime(db.EarliestRestorableTime),
+		LatestRestorableTime:             restorableTime(db.LatestRestorableTime),
 		Encrypted:                        types.BoolValue(db.Encrypted),
 		KMSKeyID:                         resourcekit.OptionalString(db.KMSKeyID),
 		InitialDatabaseName:              resourcekit.OptionalString(db.InitialDatabaseName),
@@ -495,4 +500,13 @@ func knownTags(ctx context.Context, m types.Map) (map[string]string, diag.Diagno
 	}
 	diags := m.ElementsAs(ctx, &out, false)
 	return out, diags
+}
+
+// restorableTime is a restore window bound as RFC 3339, or null when the
+// window is not open.
+func restorableTime(t *time.Time) types.String {
+	if t == nil || t.IsZero() {
+		return types.StringNull()
+	}
+	return types.StringValue(t.UTC().Format(time.RFC3339))
 }
