@@ -353,7 +353,7 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Computed:    true,
 			},
 			"audit_logging_enabled": schema.BoolAttribute{
-				Description: "Keep an audit log on the server: connections, schema and role changes on PostgreSQL; connections, schema, user and permission changes on MariaDB; every statement on MySQL, which slows a busy database. It uses up to about 1 GB of the data disk. Updated in place; on PostgreSQL a change takes effect at the next reboot (pending_reboot).",
+				Description: "Keep an audit log on the server: connections, schema and role changes on PostgreSQL; connections, schema, user and permission changes on MariaDB; every statement on MySQL, which slows a busy database. The last 1 GB or so is kept. Updated in place; on PostgreSQL a change takes effect at the next reboot (pending_reboot).",
 				Optional:    true,
 				Computed:    true,
 			},
