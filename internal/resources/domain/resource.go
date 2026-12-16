@@ -247,7 +247,38 @@ func (r *Resource) ModifyPlan(ctx context.Context, req resource.ModifyPlanReques
 			return
 		}
 		resp.Diagnostics.AddWarning("Registering a domain charges your credit", r.priceWarning(ctx, plan))
+	case !req.State.Raw.IsNull() && !req.Plan.Raw.IsNull():
+		var plan, state model
+		resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+		resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		if known(plan.Privacy) && plan.Privacy.ValueBool() && known(state.Privacy) && !state.Privacy.ValueBool() {
+			resp.Diagnostics.AddWarning("Turning privacy on can charge your credit", r.privacyWarning(ctx, plan))
+		}
 	}
+}
+
+// privacyWarning says what turning privacy on costs, when the TLD's price
+// can be read: one year of its privacy price, charged before it is turned on.
+func (r *Resource) privacyWarning(ctx context.Context, plan model) string {
+	msg := fmt.Sprintf("Applying this plan turns privacy on for %s. Where its TLD prices privacy, one year of it is charged to your organization's credit before it is turned on, and it then renews with the domain until you turn it off.", plan.Name.ValueString())
+	if r.api == nil {
+		return msg
+	}
+	tlds, err := r.api.ListDomainTLDs(ctx)
+	if err != nil {
+		return msg
+	}
+	if offer, ok := offerFor(tlds, plan.Name.ValueString()); ok {
+		if p := privacyPerYear(offer, plan.Privacy); p > 0 {
+			msg += fmt.Sprintf(" The listed price is %s %s a year, before VAT.", offer.Currency, formatMinor(p))
+		} else {
+			msg += " This TLD charges nothing extra for it."
+		}
+	}
+	return msg
 }
 
 // priceWarning names the domain and, when the TLD's price can be read, what it
