@@ -198,13 +198,13 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Computed:    true,
 			},
 			"encrypted": schema.BoolAttribute{
-				Description:   "Enable volume encryption at rest on the database data disk. Changing it replaces the database.",
+				Description:   "Encrypt the data disk at rest, and so its snapshots and backups. Offered where the engine's `encryption_available` is true in `GET /public/v1/database-engines`. A read replica always follows its primary. Changing it replaces the database.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
 			},
 			"kms_key_id": schema.StringAttribute{
-				Description:   "Optional key identifier for encrypted database storage. Changing it replaces the database.",
+				Description:   "Your own encryption key. Not available yet: the API refuses any value, and manages the key of an encrypted database itself.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: replace,

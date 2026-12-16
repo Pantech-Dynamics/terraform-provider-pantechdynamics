@@ -114,12 +114,12 @@ output "orders_connection" {
 - `custom_port` (Number) Optional custom engine TCP port (1024-65535). Changing it replaces the database.
 - `deletion_protection` (Boolean) When true, server-side deletion protection blocks deleting this database until set to false.
 - `desired_state` (String) Whether the database should be "running" or "stopped". Defaults to "running". Changing it starts or stops the database in place. A password change needs it running, so it is started for the change and stopped again if it should be stopped.
-- `encrypted` (Boolean) Enable volume encryption at rest on the database data disk. Changing it replaces the database.
+- `encrypted` (Boolean) Encrypt the data disk at rest, and so its snapshots and backups. Offered where the engine's `encryption_available` is true in `GET /public/v1/database-engines`. A read replica always follows its primary. Changing it replaces the database.
 - `final_snapshot_name` (String) Optional name for a retained final snapshot taken immediately before deleting the database.
 - `ha_enabled` (Boolean) Keep a standby, a copy on another server host in the same zone, to fail over to. The standby is billed as a second database of the same plan. Not offered in zones with private networks, nor on a read replica. It protects against a server host failing, not the loss of a zone. Changing it replaces the database.
 - `iam_auth_enabled` (Boolean) Allow 15-minute logins that act as one of the database's users (temporary logins, `POST /databases/{id}/iam-token`). Turning it off stops new ones; those already given out end on time. Updated in place.
 - `initial_database_name` (String) Optional initial logical database name (defaults to defaultdb). Changing it replaces the database.
-- `kms_key_id` (String) Optional key identifier for encrypted database storage. Changing it replaces the database.
+- `kms_key_id` (String) Your own encryption key. Not available yet: the API refuses any value, and manages the key of an encrypted database itself.
 - `maintenance_window_day` (Number) Preferred weekly maintenance day (0=Sunday .. 6=Saturday). Updated in place.
 - `maintenance_window_hour_utc` (Number) Preferred weekly maintenance hour in UTC (0-23). Updated in place.
 - `max_storage_gb` (Number) Maximum storage cap in GB for autoscaling. Updated in place.
