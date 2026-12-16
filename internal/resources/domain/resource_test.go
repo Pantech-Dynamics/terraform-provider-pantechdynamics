@@ -31,10 +31,14 @@ type fakeAPI struct {
 	contactErr                 error
 
 	registers, patches, nameServerSets, contactSets int
-	lastRegister                                    client.RegisterDomainRequest
-	lastPatch                                       client.UpdateDomainRequest
-	lastNameServers                                 client.SetDomainNameServersRequest
-	lastContact                                     client.DomainContact
+	// privacyCharged makes turning privacy on an order; privacyOns counts
+	// the calls, privacyWaits the orders waited for.
+	privacyCharged           bool
+	privacyOns, privacyWaits int
+	lastRegister             client.RegisterDomainRequest
+	lastPatch                client.UpdateDomainRequest
+	lastNameServers          client.SetDomainNameServersRequest
+	lastContact              client.DomainContact
 }
 
 func newFake() *fakeAPI {
@@ -134,7 +138,22 @@ func (f *fakeAPI) UpdateDomainContact(_ context.Context, id string, contact clie
 	return &d, nil
 }
 
+func (f *fakeAPI) EnableDomainPrivacy(_ context.Context, id string) (*client.DomainPrivacyChange, error) {
+	f.privacyOns++
+	d := f.domains[id]
+	d.Privacy = true
+	f.domains[id] = d
+	res := &client.DomainPrivacyChange{Domain: d}
+	if f.privacyCharged {
+		res.Order = &client.DomainOrder{ID: "dor_privacy", DomainID: id, Kind: "privacy", Years: 1, AmountMinor: 693, Currency: "USD", Privacy: true, PrivacyMinor: 693}
+	}
+	return res, nil
+}
+
 func (f *fakeAPI) WaitForDomainOrder(_ context.Context, id string) (*client.DomainOrder, error) {
+	if id == "dor_privacy" {
+		f.privacyWaits++
+	}
 	o := client.DomainOrder{ID: id, DomainID: "dom_1", DomainName: "example.com", Kind: "register", Status: f.orderStatus}
 	if f.orderStatus == client.DomainOrderAwaitingPayment {
 		o.PaymentURL = ptr("https://pay.example/o/" + id)
@@ -593,5 +612,52 @@ func TestValidateConfigNG(t *testing.T) {
 				t.Fatalf("errors = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// Turning privacy on is its own call, never a PATCH: where it is priced the
+// backend charges a year of it first, and the update waits for that order.
+// Turning it off is a PATCH.
+func TestUpdateTurningPrivacyOnBuysItAndOffPatches(t *testing.T) {
+	api := newFake()
+	api.privacyCharged = true
+	st := stateOf(t, api, nsSet())
+	s := testSchema(t)
+	off := attrs(s, true, nsSet(), func(string) tftypes.Value { return UnknownStr() })
+	off["privacy"] = boolVal(false)
+	resp := &resource.UpdateResponse{State: st}
+	(&Resource{api: api}).Update(Ctx, resource.UpdateRequest{Plan: Plan(s, off), State: st}, resp)
+	if resp.Diagnostics.HasError() {
+		t.Fatal(resp.Diagnostics)
+	}
+	if api.lastPatch.Privacy == nil || *api.lastPatch.Privacy || api.privacyOns != 0 {
+		t.Fatalf("privacy off: patch %+v, enables %d", api.lastPatch, api.privacyOns)
+	}
+	patches := api.patches
+	on := attrs(s, true, nsSet(), func(string) tftypes.Value { return UnknownStr() })
+	resp2 := &resource.UpdateResponse{State: resp.State}
+	(&Resource{api: api}).Update(Ctx, resource.UpdateRequest{Plan: Plan(s, on), State: resp.State}, resp2)
+	if resp2.Diagnostics.HasError() {
+		t.Fatal(resp2.Diagnostics)
+	}
+	if api.privacyOns != 1 || api.privacyWaits != 1 || api.patches != patches {
+		t.Fatalf("privacy on: enables %d, waits %d, patches %d (was %d)", api.privacyOns, api.privacyWaits, api.patches, patches)
+	}
+	if m := getModel(t, resp2.State); !m.Privacy.ValueBool() {
+		t.Fatal("privacy not on in state")
+	}
+}
+
+func TestPriceWarningIncludesPrivacy(t *testing.T) {
+	offer := client.TLDOffer{TLD: "com", Currency: "USD", RegisterMinor: 1154, RenewMinor: 1847, PrivacyMinor: 693}
+	if got := privacyPerYear(offer, types.BoolNull()); got != 693 {
+		t.Fatalf("default privacy = %d", got)
+	}
+	if got := privacyPerYear(offer, types.BoolValue(false)); got != 0 {
+		t.Fatalf("privacy off = %d", got)
+	}
+	offer.PrivacyAlwaysOn = true
+	if got := privacyPerYear(offer, types.BoolValue(true)); got != 0 {
+		t.Fatalf(".ng privacy = %d", got)
 	}
 }

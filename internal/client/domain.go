@@ -89,18 +89,22 @@ type Domain struct {
 // transfer. The amount is taken from credit before the registrar is called
 // and returned (Refunded) when the order fails.
 type DomainOrder struct {
-	ID          string     `json:"id"`
-	DomainID    string     `json:"domain_id"`
-	DomainName  string     `json:"domain_name"`
-	Kind        string     `json:"kind"`
-	Years       int64      `json:"years"`
-	AmountMinor int64      `json:"amount_minor"`
-	Currency    string     `json:"currency"`
-	Status      string     `json:"status"`
-	FailureCode *string    `json:"failure_code"`
-	Refunded    bool       `json:"refunded"`
-	CreatedAt   *time.Time `json:"created_at"`
-	CompletedAt *time.Time `json:"completed_at"`
+	ID          string  `json:"id"`
+	DomainID    string  `json:"domain_id"`
+	DomainName  string  `json:"domain_name"`
+	Kind        string  `json:"kind"`
+	Years       int64   `json:"years"`
+	AmountMinor int64   `json:"amount_minor"`
+	Currency    string  `json:"currency"`
+	Status      string  `json:"status"`
+	FailureCode *string `json:"failure_code"`
+	// Privacy says the order buys privacy (ID protection), and PrivacyMinor
+	// is the part of AmountMinor that pays for it.
+	Privacy      bool       `json:"privacy"`
+	PrivacyMinor int64      `json:"privacy_minor"`
+	Refunded     bool       `json:"refunded"`
+	CreatedAt    *time.Time `json:"created_at"`
+	CompletedAt  *time.Time `json:"completed_at"`
 
 	// While Status is awaiting_payment, PaymentExpiresAt is when the order
 	// fails with insufficient_credit if it is unpaid, and PaymentURL is set
@@ -134,6 +138,9 @@ type TLDOffer struct {
 	RenewMinor    int64  `json:"renew_minor"`
 	TransferMinor int64  `json:"transfer_minor"`
 	Featured      bool   `json:"featured"`
+	// PrivacyMinor is privacy (ID protection) per year, added to an order
+	// placed with it; 0 when it adds nothing (free, always on, or included).
+	PrivacyMinor int64 `json:"privacy_minor"`
 
 	// PrivacyAlwaysOn is true for TLDs whose registry hides every
 	// registrant's contact (.ng and its second levels): privacy cannot be
@@ -159,6 +166,13 @@ type RegisterDomainRequest struct {
 type DomainOrderResult struct {
 	Domain Domain      `json:"domain"`
 	Order  DomainOrder `json:"order"`
+}
+
+// DomainPrivacyChange is the 202 answer of turning privacy on: the domain,
+// and the order that pays for a year of privacy, or nil where it was free.
+type DomainPrivacyChange struct {
+	Domain Domain       `json:"domain"`
+	Order  *DomainOrder `json:"order"`
 }
 
 // UpdateDomainRequest changes a domain's settings. A nil field is left out.
@@ -261,6 +275,18 @@ func (c *Client) UpdateDomain(ctx context.Context, id string, req UpdateDomainRe
 		return nil, fmt.Errorf("updating domain %s: %w", id, err)
 	}
 	return &d, nil
+}
+
+// EnableDomainPrivacy turns privacy on. Where the TLD prices privacy, the
+// backend places an order for one year of it, charged from credit before
+// privacy is turned on; wait for it with WaitForDomainOrder. Where privacy is
+// free, Order is nil.
+func (c *Client) EnableDomainPrivacy(ctx context.Context, id string) (*DomainPrivacyChange, error) {
+	var res DomainPrivacyChange
+	if err := c.do(ctx, http.MethodPost, domainPath(id)+"/privacy", nil, &res, replaySafe()); err != nil {
+		return nil, fmt.Errorf("turning privacy on for domain %s: %w", id, err)
+	}
+	return &res, nil
 }
 
 // SetDomainNameServers changes where the domain is delegated. The change is
