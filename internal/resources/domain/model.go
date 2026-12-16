@@ -102,10 +102,18 @@ func settingsChange(plan model, d *client.Domain) (client.UpdateDomainRequest, b
 	if b := plan.TransferLock.ValueBool(); known(plan.TransferLock) && b != d.TransferLock {
 		req.TransferLock = &b
 	}
-	if b := plan.Privacy.ValueBool(); known(plan.Privacy) && b != d.Privacy {
+	// Turning privacy on is its own call (turnsPrivacyOn): it can be a
+	// purchase. Turning it off is a settings change.
+	if b := plan.Privacy.ValueBool(); known(plan.Privacy) && !b && d.Privacy {
 		req.Privacy = &b
 	}
 	return req, req.AutoRenew != nil || req.TransferLock != nil || req.Privacy != nil
+}
+
+// turnsPrivacyOn reports whether the plan turns privacy on for a domain that
+// has it off.
+func turnsPrivacyOn(plan model, d *client.Domain) bool {
+	return known(plan.Privacy) && plan.Privacy.ValueBool() && !d.Privacy
 }
 
 // nameServerChange is the change that points the domain where the plan says:

@@ -46,6 +46,7 @@ type domainAPI interface {
 	GetDomain(ctx context.Context, id string) (*client.Domain, error)
 	ListDomains(ctx context.Context, q string) ([]client.Domain, error)
 	UpdateDomain(ctx context.Context, id string, req client.UpdateDomainRequest) (*client.Domain, error)
+	EnableDomainPrivacy(ctx context.Context, id string) (*client.DomainPrivacyChange, error)
 	SetDomainNameServers(ctx context.Context, id string, req client.SetDomainNameServersRequest) (*client.Domain, error)
 	GetDomainContact(ctx context.Context, id string) (*client.DomainContact, error)
 	UpdateDomainContact(ctx context.Context, id string, contact client.DomainContact) (*client.Domain, error)
@@ -119,7 +120,7 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Default:     booldefault.StaticBool(true),
 			},
 			"privacy": schema.BoolAttribute{
-				Description: "Hide the registrant contact from public registration lookups where the registry allows it. Defaults to true. Always on for .ng domains (.ng, com.ng, org.ng, net.ng, name.ng, mobi.ng, i.ng): the .ng registry hides every registrant's contact details, so false is refused there.",
+				Description: "Hide the registrant contact from public registration lookups where the registry allows it. Defaults to true. Where the TLD prices privacy (privacy_minor in pantechdynamics_domain_tlds), it adds that price for each year to the registration and to each renewal while it is on; turning it on later buys one year of it, charged to your organization's credit before it is turned on. Turning it off is free and nothing is refunded. Always on for .ng domains (.ng, com.ng, org.ng, net.ng, name.ng, mobi.ng, i.ng): the .ng registry hides every registrant's contact details, so false is refused there.",
 				Optional:    true,
 				Computed:    true,
 				Default:     booldefault.StaticBool(true),
@@ -267,9 +268,27 @@ func (r *Resource) priceWarning(ctx context.Context, plan model) string {
 	}
 	if offer, ok := offerFor(tlds, name); ok {
 		amount := offer.RegisterMinor + offer.RenewMinor*(years-1)
-		msg += fmt.Sprintf(" The listed price is %s %s, before VAT.", offer.Currency, formatMinor(amount))
+		privacy := privacyPerYear(offer, plan.Privacy)
+		amount += privacy * years
+		msg += fmt.Sprintf(" The listed price is %s %s, before VAT", offer.Currency, formatMinor(amount))
+		if privacy > 0 {
+			msg += fmt.Sprintf(", including privacy at %s %s a year (privacy = false leaves it out)", offer.Currency, formatMinor(privacy))
+		}
+		msg += "."
 	}
 	return msg
+}
+
+// privacyPerYear is what privacy adds a year to an order of offer's TLD:
+// its price where privacy is on (the default) and priced, else 0.
+func privacyPerYear(offer client.TLDOffer, privacy types.Bool) int64 {
+	if offer.PrivacyAlwaysOn || offer.PrivacyMinor <= 0 {
+		return 0
+	}
+	if !privacy.IsNull() && !privacy.IsUnknown() && !privacy.ValueBool() {
+		return 0
+	}
+	return offer.PrivacyMinor
 }
 
 // Create places the order, saves the domain straight away, waits for the
@@ -450,6 +469,22 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 	r.converge(ctx, "Error updating domain", plan, id, &resp.State, &resp.Diagnostics)
 }
 
+// enablePrivacy turns privacy on: where it is priced, the backend charges a
+// year of it to credit first, and this waits for that order before reading
+// the domain back.
+func (r *Resource) enablePrivacy(ctx context.Context, id string) (*client.Domain, error) {
+	res, err := r.api.EnableDomainPrivacy(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if res.Order != nil {
+		if _, err := r.api.WaitForDomainOrder(ctx, res.Order.ID); err != nil {
+			return nil, err
+		}
+	}
+	return r.api.GetDomain(ctx, id)
+}
+
 // Delete does not delete anything: a registration cannot be undone, and the
 // public API has no call that releases a domain. The domain leaves Terraform
 // state and stays in the organization.
@@ -485,6 +520,13 @@ func (r *Resource) converge(ctx context.Context, summary string, plan model, id 
 
 	if change, ok := settingsChange(plan, d); ok {
 		if d, err = r.api.UpdateDomain(ctx, id, change); err != nil {
+			resourcekit.AddHintedAPIError(diags, summary, err, attributeFor, updateHints)
+			r.refresh(ctx, plan, id, st, diags)
+			return
+		}
+	}
+	if turnsPrivacyOn(plan, d) {
+		if d, err = r.enablePrivacy(ctx, id); err != nil {
 			resourcekit.AddHintedAPIError(diags, summary, err, attributeFor, updateHints)
 			r.refresh(ctx, plan, id, st, diags)
 			return

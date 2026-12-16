@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.16.0 (2026-12-16)
+
+ENHANCEMENTS:
+
+- `pantechdynamics_domain_tlds`: `privacy_minor`, privacy's (ID protection's) price a year where the TLD prices it (0 when it adds nothing: free, always on, or included in the prices).
+- `pantechdynamics_domain`: where the TLD prices privacy, the plan's price warning includes it for every year (`privacy = false` leaves it out). Turning `privacy` on for a domain that has it off now buys one year of it through the platform's privacy order, paid from your organization's credit before privacy is turned on, and the apply waits for that order (it stops with a payment link if your credit is short, like a registration). Turning it off stays a free settings change; nothing is refunded and it is not charged at the next renewal.
+
 ## 0.15.0 (2026-12-06)
 
 FEATURES:

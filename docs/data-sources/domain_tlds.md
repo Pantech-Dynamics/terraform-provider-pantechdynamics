@@ -42,6 +42,7 @@ Read-Only:
 - `currency` (String) Currency of the prices: "NGN" or "USD".
 - `featured` (Boolean) Whether Pantech features the TLD.
 - `privacy_always_on` (Boolean) True when the TLD's registry hides every registrant's contact details itself (.ng and its second levels): privacy is always on and cannot be turned off.
+- `privacy_minor` (Number) Privacy (ID protection) per year, in minor units: added for each year of a registration, transfer or renewal with privacy on, and charged for one year when privacy is turned on later. 0 when privacy adds nothing (free, always on, or included in the prices).
 - `register_minor` (Number) Price of the first year of a registration, in minor units.
 - `renew_minor` (Number) Price of a renewal year, in minor units.
 - `tld` (String) The TLD, without a leading dot, such as "com".
