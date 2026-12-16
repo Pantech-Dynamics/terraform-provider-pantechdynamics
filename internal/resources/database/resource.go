@@ -250,7 +250,7 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Computed:    true,
 			},
 			"replication_delay_seconds": schema.Int64Attribute{
-				Description:   "Replication apply delay in seconds for a read replica. Only 0 is accepted for now. Changing it replaces the database.",
+				Description:   "For a read replica: how many seconds after its primary it applies each change, up to 86400 (24 hours), so a mistake on the primary can be left out by promoting the replica in time. Changing it replaces the database.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: replaceSetInt,
@@ -368,7 +368,7 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Computed:    true,
 			},
 			"auto_pause_minutes": schema.Int64Attribute{
-				Description: "Stop the database after this many minutes with no connections, 15 to 10080; 0, the default, never does. It does not start by itself. Not for a read replica or a database with a standby. The platform stopping it shows as a change of desired_state, so the next apply starts it again: set `lifecycle { ignore_changes = [desired_state] }` to leave it stopped. Updated in place.",
+				Description: "Pause the database after this many minutes with no connections, 15 to 10080; 0, the default, never does. A paused database is billed for storage only, and starts again by itself when someone connects: that first connection waits a few seconds. `desired_state` does not change. Not for a read replica or a database with a standby. Updated in place.",
 				Optional:    true,
 				Computed:    true,
 				Validators:  []validator.Int64{autoPauseValidator{}},
