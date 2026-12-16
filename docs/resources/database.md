@@ -103,22 +103,22 @@ output "orders_connection" {
 
 - `access_rules` (Set of String) IPv4 CIDRs allowed to connect to the engine's port, at most 50, each /8 to /32 with its host bits clear (10.0.1.0/24, not 10.0.1.7/24) and each once (0.0.0.0/0 is refused). Together with the ranges security_group_ids adds, a database takes at most 1024 ranges. This is the database's own allow-list (security_group_ids can add more ranges; effective_access_rules shows the result): changing it replaces every rule in place, and removing a CIDR also ends connections already open from it. Omit it to keep the zone's default (the subnet's VPC CIDR in a VPC zone, none in a standard zone) and whatever the platform reports; set [] for no access.
 - `admin_username` (String) Admin login to connect with: 3 to 32 lowercase letters, digits or underscores, starting with a letter. Reserved names are refused: root, postgres, public, none, all, user, sys, system, replication, current_user, current_role and session_user, and any name starting with pg_, mysql, mariadb or pantech. Defaults to "dbadmin". It is not a superuser: on PostgreSQL and MySQL it can create further users and databases; on MariaDB it is the only login. Changing it replaces the database.
-- `audit_logging_enabled` (Boolean) Enable database engine audit logging. Updated in place.
+- `audit_logging_enabled` (Boolean) Keep an audit log on the server: connections, schema and role changes on PostgreSQL; connections, schema, user and permission changes on MariaDB; every statement on MySQL, which slows a busy database. It uses up to about 1 GB of the data disk. Updated in place; on PostgreSQL a change takes effect at the next reboot (pending_reboot).
 - `auto_minor_version_upgrade` (Boolean) Automatically apply minor engine and OS updates during the maintenance window. Updated in place.
-- `auto_pause_minutes` (Number) Minutes of inactivity before auto-pausing (0 disables auto-pause). Updated in place.
+- `auto_pause_minutes` (Number) Stop the database after this many minutes with no connections, 15 to 10080; 0, the default, never does. It does not start by itself. Not for a read replica or a database with a standby. The platform stopping it shows as a change of desired_state, so the next apply starts it again: set `lifecycle { ignore_changes = [desired_state] }` to leave it stopped. Updated in place.
 - `backup_replication_region` (String) Optional secondary region for cross-region backup replication. Updated in place.
 - `backup_retention_days` (Number) Automated backup retention period in days (0-35). Updated in place.
 - `backup_window_hour_utc` (Number) Preferred daily automated backup hour in UTC (0-23). Updated in place.
-- `charset` (String) Optional initial character set. Changing it replaces the database.
-- `collation` (String) Optional initial collation. Changing it replaces the database.
-- `custom_port` (Number) Optional custom engine TCP port (1024-65535). Changing it replaces the database.
+- `charset` (String) Character set of new databases on the server, on MySQL and MariaDB, for example `latin1` (default `utf8mb4`). PostgreSQL is always `UTF8`. Chosen at create; changing it replaces the database.
+- `collation` (String) How text is sorted and compared by default: on MySQL and MariaDB a collation of the character set, for example `utf8mb4_unicode_ci`; on PostgreSQL `C.UTF-8` (the default), `C`, or a language such as `en-US`. Chosen at create; changing it replaces the database.
+- `custom_port` (Number) Port the engine listens on, 1024 to 65535 (default 5432 on PostgreSQL, 3306 on MySQL and MariaDB). 4444, 6032, 6033, 6070, 6432, 33060 and 33062 are used by the server itself and refused. Chosen at create; changing it replaces the database.
 - `deletion_protection` (Boolean) When true, server-side deletion protection blocks deleting this database until set to false.
 - `desired_state` (String) Whether the database should be "running" or "stopped". Defaults to "running". Changing it starts or stops the database in place. A password change needs it running, so it is started for the change and stopped again if it should be stopped.
 - `encrypted` (Boolean) Encrypt the data disk at rest, and so its snapshots and backups. Offered where the engine's `encryption_available` is true in `GET /public/v1/database-engines`. A read replica always follows its primary. Changing it replaces the database.
 - `final_snapshot_name` (String) Optional name for a retained final snapshot taken immediately before deleting the database.
 - `ha_enabled` (Boolean) Keep a standby, a copy on another server host in the same zone, to fail over to. The standby is billed as a second database of the same plan. Not offered in zones with private networks, nor on a read replica. It protects against a server host failing, not the loss of a zone. Changing it replaces the database.
 - `iam_auth_enabled` (Boolean) Allow 15-minute logins that act as one of the database's users (temporary logins, `POST /databases/{id}/iam-token`). Turning it off stops new ones; those already given out end on time. Updated in place.
-- `initial_database_name` (String) Optional initial logical database name (defaults to defaultdb). Changing it replaces the database.
+- `initial_database_name` (String) A database to create on the new server: a lowercase letter, then lowercase letters, digits or underscores, at most 63. PostgreSQL always has `defaultdb` too. Chosen at create; changing it replaces the database.
 - `kms_key_id` (String) Your own encryption key. Not available yet: the API refuses any value, and manages the key of an encrypted database itself.
 - `maintenance_window_day` (Number) Preferred weekly maintenance day (0=Sunday .. 6=Saturday). Updated in place.
 - `maintenance_window_hour_utc` (Number) Preferred weekly maintenance hour in UTC (0-23). Updated in place.
@@ -134,7 +134,7 @@ output "orders_connection" {
 - `pooling_enabled` (Boolean) Run a connection pooler on the database's server: PgBouncer on PostgreSQL (port 6432), ProxySQL on MySQL and MariaDB (port 6033), at the database's hostname, with the same logins and TLS. Turned on once the database is running, and updated in place. Billed while it runs: the database's vCPUs, at least 2, at USD 0.0165 per vCPU-hour.
 - `primary_database_id` (String) Set to a database's id (db_...) to make this database a read replica of it: a database of its own, with its own hostname, that copies the primary and then follows it, read only, on a different server. engine, version, zone_id and subnet_id must be the primary's; the admin login and password are the primary's, so do not set password_wo. It is billed like any database of its plan. A primary with read replicas cannot be deleted. Changing it replaces the database.
 - `private_link_enabled` (Boolean) Enable cross-VPC private endpoint sharing. Updated in place.
-- `provisioned_iops` (Number) Provisioned IOPS when storage_tier is provisioned_iops. Updated in place.
+- `provisioned_iops` (Number) The data disk's IOPS with `storage_tier = "provisioned_iops"`: one of the amounts in `provisioned_iops` of the zone's storage in pantechdynamics_database_engines, which is empty where none are offered. IOPS above 3,000 are billed by the hour, also while the database is stopped. Chosen at create; changing it replaces the database.
 - `replication_delay_seconds` (Number) Replication apply delay in seconds for a read replica. Only 0 is accepted for now. Changing it replaces the database.
 - `restore_from_database_id` (String) Make this database a copy of another (db_...) as it was at restore_target_time. Set with restore_target_time, and the source's engine, version and zone_id. Changing it replaces the database.
 - `restore_target_time` (String) The second (RFC 3339) to copy restore_from_database_id at, inside its restore window. Changing it replaces the database.
@@ -142,11 +142,11 @@ output "orders_connection" {
 - `source_snapshot_id` (String) Optional database snapshot id (snap_...) to restore the data volume from at creation. Changing it replaces the database.
 - `storage_autoscaling_enabled` (Boolean) Automatically grow data volume as disk usage rises. Updated in place.
 - `storage_gb` (Number) Size of the data disk in GB. Omit it for the plan's disk_gb. At least the plan's disk_gb (or the zone's min_gb when larger) and at most the zone's max_gb (2000 GB today); above that minimum it must be a multiple of the zone's step_gb (10 GB today), which the API checks. Read each zone's limits and price per GB from storage in pantechdynamics_database_engines. The upfront payment and the hourly storage price use this size. Increasing it grows the disk in place, online and without a restart (the database must be running, so a stopped one is started for it and stopped again); storage is billed at the new size once the resize completes. It can never shrink: a smaller value is an error at plan time, and the database is never replaced for it. A resize made outside Terraform shows here after a refresh.
-- `storage_tier` (String) Storage tier: gp_ssd or provisioned_iops. Updated in place.
+- `storage_tier` (String) `gp_ssd` (the default), or `provisioned_iops` together with provisioned_iops. Chosen at create; changing it replaces the database.
 - `subnet_id` (String) Id of the VPC subnet to place the database in, from pantechdynamics_subnet. Required in a VPC zone, and must be omitted in a standard zone. Changing it replaces the database.
 - `tags` (Map of String) Customer-defined key-value tags (at most 20 pairs). Updated in place.
 - `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
-- `timezone` (String) Optional default session timezone (defaults to UTC). Changing it replaces the database.
+- `timezone` (String) Time zone sessions start in, for example `Africa/Lagos` (default `UTC`). Chosen at create; changing it replaces the database.
 
 ### Read-Only
 

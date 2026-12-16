@@ -49,6 +49,7 @@ type DatabaseStorageOption struct {
 	MinIsPlanDisk        bool    `json:"min_is_plan_disk"`
 	MaxGB                int64   `json:"max_gb"`
 	StepGB               int64   `json:"step_gb"`
+	ProvisionedIOPS      []int64 `json:"provisioned_iops"`
 	PricePerGBMonthMinor *int64  `json:"price_per_gb_month_minor"`
 	Currency             *string `json:"currency"`
 }

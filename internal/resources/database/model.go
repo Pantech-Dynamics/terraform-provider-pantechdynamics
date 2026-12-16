@@ -248,10 +248,10 @@ func fromAPIResponse(prev model, db *client.Database) (model, diag.Diagnostics) 
 		LatestRestorableTime:             restorableTime(db.LatestRestorableTime),
 		Encrypted:                        types.BoolValue(db.Encrypted),
 		KMSKeyID:                         resourcekit.OptionalString(db.KMSKeyID),
-		InitialDatabaseName:              resourcekit.OptionalString(db.InitialDatabaseName),
-		Charset:                          resourcekit.OptionalString(db.Charset),
-		Collation:                        resourcekit.OptionalString(db.Collation),
-		Timezone:                         resourcekit.OptionalString(db.Timezone),
+		InitialDatabaseName:              chosen(prev.InitialDatabaseName, db.InitialDatabaseName),
+		Charset:                          chosen(prev.Charset, db.Charset),
+		Collation:                        chosen(prev.Collation, db.Collation),
+		Timezone:                         chosen(prev.Timezone, db.Timezone),
 		PrimaryDatabaseID:                resourcekit.OptionalString(db.PrimaryDatabaseID),
 		ReplicaRole:                      types.StringValue(db.ReplicaRole),
 		ReplicationDelaySeconds:          types.Int64Value(db.ReplicationDelaySeconds),
@@ -266,7 +266,7 @@ func fromAPIResponse(prev model, db *client.Database) (model, diag.Diagnostics) 
 		MaxStorageGB:                     optionalInt64(db.MaxStorageGB),
 		StorageTier:                      types.StringValue(db.StorageTier),
 		ProvisionedIOPS:                  optionalInt64(db.ProvisionedIOPS),
-		CustomPort:                       optionalInt64(db.CustomPort),
+		CustomPort:                       chosenInt(prev.CustomPort, db.CustomPort),
 		PrivateLinkEnabled:               types.BoolValue(db.PrivateLinkEnabled),
 		ParameterGroupID:                 resourcekit.OptionalString(db.ParameterGroupID),
 		ParameterGroupStatus:             resourcekit.OptionalString(db.ParameterGroupStatus),
@@ -509,4 +509,21 @@ func restorableTime(t *time.Time) types.String {
 		return types.StringNull()
 	}
 	return types.StringValue(t.UTC().Format(time.RFC3339))
+}
+
+// chosen is a setting fixed at create. The API reports an engine's default as
+// null and may spell a name its own way (utf8 is utf8mb3), so what the
+// configuration said is kept: anything else would be an inconsistent result.
+func chosen(prev types.String, reported *string) types.String {
+	if prev.ValueString() != "" {
+		return prev
+	}
+	return resourcekit.OptionalString(reported)
+}
+
+func chosenInt(prev types.Int64, reported *int64) types.Int64 {
+	if !prev.IsNull() && !prev.IsUnknown() {
+		return prev
+	}
+	return optionalInt64(reported)
 }

@@ -178,3 +178,23 @@ func (securityGroupIDsValidator) ValidateSet(_ context.Context, req validator.Se
 
 // pathPassword is where a password diagnostic points.
 var pathPassword = path.Root("password_wo")
+
+// autoPauseValidator takes 0 (never) or 15 minutes to 7 days.
+type autoPauseValidator struct{}
+
+func (autoPauseValidator) Description(context.Context) string {
+	return "0, or 15 to 10080 minutes"
+}
+
+func (v autoPauseValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (v autoPauseValidator) ValidateInt64(ctx context.Context, req validator.Int64Request, resp *validator.Int64Response) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	if m := req.ConfigValue.ValueInt64(); m != 0 && (m < 15 || m > 10080) {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid auto-pause time", fmt.Sprintf("auto_pause_minutes is %d: use %s.", m, v.Description(ctx)))
+	}
+}
