@@ -160,7 +160,6 @@ func toCreateRequest(ctx context.Context, plan model, password string) (client.C
 		ProvisionedIOPS:                  resourcekit.IntPtr(plan.ProvisionedIOPS),
 		CustomPort:                       resourcekit.IntPtr(plan.CustomPort),
 		PubliclyAccessible:               boolPtr(plan.PubliclyAccessible),
-		PrivateLinkEnabled:               boolPtr(plan.PrivateLinkEnabled),
 		ParameterGroupID:                 knownString(plan.ParameterGroupID),
 		PerformanceInsightsEnabled:       boolPtr(plan.PerformanceInsightsEnabled),
 		PerformanceInsightsRetentionDays: resourcekit.IntPtr(plan.PerformanceInsightsRetentionDays),

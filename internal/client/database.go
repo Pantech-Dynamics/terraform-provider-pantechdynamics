@@ -219,7 +219,6 @@ type CreateDatabaseRequest struct {
 	ProvisionedIOPS                  *int64 `json:"provisioned_iops,omitempty"`
 	CustomPort                       *int64 `json:"custom_port,omitempty"`
 	PubliclyAccessible               *bool  `json:"publicly_accessible,omitempty"`
-	PrivateLinkEnabled               *bool  `json:"private_link_enabled,omitempty"`
 	ParameterGroupID                 string `json:"parameter_group_id,omitempty"`
 	PerformanceInsightsEnabled       *bool  `json:"performance_insights_enabled,omitempty"`
 	PerformanceInsightsRetentionDays *int64 `json:"performance_insights_retention_days,omitempty"`
@@ -508,7 +507,6 @@ type UpdateDatabaseRequest struct {
 	StorageTier                      *string            `json:"storage_tier,omitempty"`
 	ProvisionedIOPS                  *int64             `json:"provisioned_iops,omitempty"`
 	PubliclyAccessible               *bool              `json:"publicly_accessible,omitempty"`
-	PrivateLinkEnabled               *bool              `json:"private_link_enabled,omitempty"`
 	ParameterGroupID                 *string            `json:"parameter_group_id,omitempty"`
 	PerformanceInsightsEnabled       *bool              `json:"performance_insights_enabled,omitempty"`
 	PerformanceInsightsRetentionDays *int64             `json:"performance_insights_retention_days,omitempty"`

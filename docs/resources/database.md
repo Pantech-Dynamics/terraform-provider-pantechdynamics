@@ -119,7 +119,7 @@ output "orders_connection" {
 - `ha_enabled` (Boolean) Keep a standby, a copy on another server host in the same zone, to fail over to. The standby is billed as a second database of the same plan. Not offered in zones with private networks, nor on a read replica. It protects against a server host failing, not the loss of a zone. Changing it replaces the database.
 - `iam_auth_enabled` (Boolean) Allow 15-minute logins that act as one of the database's users (temporary logins, `POST /databases/{id}/iam-token`). Turning it off stops new ones; those already given out end on time. Updated in place.
 - `initial_database_name` (String) A database to create on the new server: a lowercase letter, then lowercase letters, digits or underscores, at most 63. PostgreSQL always has `defaultdb` too. Chosen at create; changing it replaces the database.
-- `kms_key_id` (String) Your own encryption key. Not available yet: the API refuses any value, and manages the key of an encrypted database itself.
+- `kms_key_id` (String) Your own encryption key (ek_..., see `pantechdynamics_database_encryption_key`) for the data disk. Needs `encrypted = true` and an enabled key. Left out, Pantech manages the key. A read replica and a database restored from a snapshot always use their source's key. Changing it replaces the database.
 - `maintenance_window_day` (Number) Preferred weekly maintenance day (0=Sunday .. 6=Saturday). Updated in place.
 - `maintenance_window_hour_utc` (Number) Preferred weekly maintenance hour in UTC (0-23). Updated in place.
 - `max_storage_gb` (Number) Maximum storage cap in GB for autoscaling. Updated in place.
@@ -133,7 +133,6 @@ output "orders_connection" {
 - `pool_size` (Number) Server connections the pooler keeps per database and login, 1-500 (default 25). Updated in place.
 - `pooling_enabled` (Boolean) Run a connection pooler on the database's server: PgBouncer on PostgreSQL (port 6432), ProxySQL on MySQL and MariaDB (port 6033), at the database's hostname, with the same logins and TLS. Turned on once the database is running, and updated in place. Billed while it runs: the database's vCPUs, at least 2, at USD 0.0165 per vCPU-hour.
 - `primary_database_id` (String) Set to a database's id (db_...) to make this database a read replica of it: a database of its own, with its own hostname, that copies the primary and then follows it, read only, on a different server. engine, version, zone_id and subnet_id must be the primary's; the admin login and password are the primary's, so do not set password_wo. It is billed like any database of its plan. A primary with read replicas cannot be deleted. Changing it replaces the database.
-- `private_link_enabled` (Boolean) Enable cross-VPC private endpoint sharing. Updated in place.
 - `provisioned_iops` (Number) The data disk's IOPS with `storage_tier = "provisioned_iops"`: one of the amounts in `provisioned_iops` of the zone's storage in pantechdynamics_database_engines, which is empty where none are offered. IOPS above 3,000 are billed by the hour, also while the database is stopped. Chosen at create; changing it replaces the database.
 - `publicly_accessible` (Boolean) Make a database in a VPC subnet reachable from the internet at `public_endpoint`, from the addresses its access rules allow. Its public address is billed by the hour while it is held, also while the database is stopped. Updated in place.
 - `replication_delay_seconds` (Number) For a read replica: how many seconds after its primary it applies each change, up to 86400 (24 hours), so a mistake on the primary can be left out by promoting the replica in time. Changing it replaces the database.
@@ -169,6 +168,7 @@ output "orders_connection" {
 - `pooled_port` (Number) The pooler's port while it runs, at the database's hostname; null while it does not.
 - `port` (Number) TCP port the engine listens on, for example 5432 for PostgreSQL.
 - `private_ip` (String) Private IPv4 address of the database.
+- `private_link_enabled` (Boolean) Whether the database has had a private endpoint in another VPC. Read-only: add one with `pantechdynamics_database_private_endpoint`.
 - `public_endpoint` (String) The hostname to connect to from the internet, on the same port. Null while public access is off or being set up, which takes about a minute: the next refresh shows it.
 - `replica_role` (String) `replica` for a read replica, else `standalone`.
 - `standby_zone_id` (String) Zone of the standby (the database's own zone, on another server host), or null when the database has none.

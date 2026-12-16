@@ -43,6 +43,8 @@ import (
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/cloudconnectionfederation"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/containerrepository"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/database"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/databaseencryptionkey"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/databaseprivateendpoint"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/databasesnapshot"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/dnsrecord"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/dnszone"
@@ -243,6 +245,8 @@ func (p *PantechDynamicsProvider) Resources(_ context.Context) []func() resource
 		bucketshare.New,
 		containerrepository.New,
 		database.New,
+		databaseencryptionkey.New,
+		databaseprivateendpoint.New,
 		databasesnapshot.New,
 		cloudconnection.New,
 		cloudconnectionfederation.New,

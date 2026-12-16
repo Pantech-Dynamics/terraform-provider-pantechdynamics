@@ -210,7 +210,7 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				PlanModifiers: replaceSetBool,
 			},
 			"kms_key_id": schema.StringAttribute{
-				Description:   "Your own encryption key. Not available yet: the API refuses any value, and manages the key of an encrypted database itself.",
+				Description:   "Your own encryption key (ek_..., see `pantechdynamics_database_encryption_key`) for the data disk. Needs `encrypted = true` and an enabled key. Left out, Pantech manages the key. A read replica and a database restored from a snapshot always use their source's key. Changing it replaces the database.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: replaceSet,
@@ -330,8 +330,7 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Computed:    true,
 			},
 			"private_link_enabled": schema.BoolAttribute{
-				Description: "Enable cross-VPC private endpoint sharing. Updated in place.",
-				Optional:    true,
+				Description: "Whether the database has had a private endpoint in another VPC. Read-only: add one with `pantechdynamics_database_private_endpoint`.",
 				Computed:    true,
 			},
 			"parameter_group_id": schema.StringAttribute{
@@ -672,7 +671,6 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 	pitrChanged := !plan.PITREnabled.IsUnknown() && !plan.PITREnabled.Equal(state.PITREnabled)
 	autoscaleChanged := !plan.StorageAutoscalingEnabled.IsUnknown() && !plan.StorageAutoscalingEnabled.Equal(state.StorageAutoscalingEnabled)
 	maxStorageChanged := !plan.MaxStorageGB.IsUnknown() && !plan.MaxStorageGB.Equal(state.MaxStorageGB)
-	privateLinkChanged := !plan.PrivateLinkEnabled.IsUnknown() && !plan.PrivateLinkEnabled.Equal(state.PrivateLinkEnabled)
 	publicChanged := !plan.PubliclyAccessible.IsUnknown() && !plan.PubliclyAccessible.Equal(state.PubliclyAccessible)
 	paramGroupChanged := !plan.ParameterGroupID.IsUnknown() && !plan.ParameterGroupID.Equal(state.ParameterGroupID)
 	piChanged := !plan.PerformanceInsightsEnabled.IsUnknown() && !plan.PerformanceInsightsEnabled.Equal(state.PerformanceInsightsEnabled)
@@ -684,7 +682,7 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 	planChanged := !plan.PlanSlug.IsUnknown() && !state.PlanSlug.IsNull() && !plan.PlanSlug.Equal(state.PlanSlug)
 	poolingChanged := poolingDiffers(plan, state)
 
-	if nameChanged || protectionChanged || tagsChanged || maintDayChanged || maintHourChanged || autoMinorChanged || backupHourChanged || backupRetChanged || pitrChanged || autoscaleChanged || maxStorageChanged || publicChanged || privateLinkChanged || paramGroupChanged || piChanged || piRetChanged || auditChanged || iamChanged || drRegionChanged || autoPauseChanged {
+	if nameChanged || protectionChanged || tagsChanged || maintDayChanged || maintHourChanged || autoMinorChanged || backupHourChanged || backupRetChanged || pitrChanged || autoscaleChanged || maxStorageChanged || publicChanged || paramGroupChanged || piChanged || piRetChanged || auditChanged || iamChanged || drRegionChanged || autoPauseChanged {
 		var upd client.UpdateDatabaseRequest
 		if nameChanged {
 			n := plan.Name.ValueString()
@@ -736,10 +734,6 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 		if publicChanged {
 			v := plan.PubliclyAccessible.ValueBool()
 			upd.PubliclyAccessible = &v
-		}
-		if privateLinkChanged {
-			v := plan.PrivateLinkEnabled.ValueBool()
-			upd.PrivateLinkEnabled = &v
 		}
 		if paramGroupChanged {
 			v := plan.ParameterGroupID.ValueString()
