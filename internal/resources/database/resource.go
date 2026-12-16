@@ -320,6 +320,15 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				PlanModifiers: replaceSetInt,
 				Validators:    []validator.Int64{resourcekit.IntBetween(1024, 65535)},
 			},
+			"publicly_accessible": schema.BoolAttribute{
+				Description: "Make a database in a VPC subnet reachable from the internet at `public_endpoint`, from the addresses its access rules allow. Its public address is billed by the hour while it is held, also while the database is stopped. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"public_endpoint": schema.StringAttribute{
+				Description: "The hostname to connect to from the internet, on the same port. Null while public access is off or being set up, which takes about a minute: the next refresh shows it.",
+				Computed:    true,
+			},
 			"private_link_enabled": schema.BoolAttribute{
 				Description: "Enable cross-VPC private endpoint sharing. Updated in place.",
 				Optional:    true,
@@ -664,6 +673,7 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 	autoscaleChanged := !plan.StorageAutoscalingEnabled.IsUnknown() && !plan.StorageAutoscalingEnabled.Equal(state.StorageAutoscalingEnabled)
 	maxStorageChanged := !plan.MaxStorageGB.IsUnknown() && !plan.MaxStorageGB.Equal(state.MaxStorageGB)
 	privateLinkChanged := !plan.PrivateLinkEnabled.IsUnknown() && !plan.PrivateLinkEnabled.Equal(state.PrivateLinkEnabled)
+	publicChanged := !plan.PubliclyAccessible.IsUnknown() && !plan.PubliclyAccessible.Equal(state.PubliclyAccessible)
 	paramGroupChanged := !plan.ParameterGroupID.IsUnknown() && !plan.ParameterGroupID.Equal(state.ParameterGroupID)
 	piChanged := !plan.PerformanceInsightsEnabled.IsUnknown() && !plan.PerformanceInsightsEnabled.Equal(state.PerformanceInsightsEnabled)
 	piRetChanged := !plan.PerformanceInsightsRetentionDays.IsUnknown() && !plan.PerformanceInsightsRetentionDays.Equal(state.PerformanceInsightsRetentionDays)
@@ -674,7 +684,7 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 	planChanged := !plan.PlanSlug.IsUnknown() && !state.PlanSlug.IsNull() && !plan.PlanSlug.Equal(state.PlanSlug)
 	poolingChanged := poolingDiffers(plan, state)
 
-	if nameChanged || protectionChanged || tagsChanged || maintDayChanged || maintHourChanged || autoMinorChanged || backupHourChanged || backupRetChanged || pitrChanged || autoscaleChanged || maxStorageChanged || privateLinkChanged || paramGroupChanged || piChanged || piRetChanged || auditChanged || iamChanged || drRegionChanged || autoPauseChanged {
+	if nameChanged || protectionChanged || tagsChanged || maintDayChanged || maintHourChanged || autoMinorChanged || backupHourChanged || backupRetChanged || pitrChanged || autoscaleChanged || maxStorageChanged || publicChanged || privateLinkChanged || paramGroupChanged || piChanged || piRetChanged || auditChanged || iamChanged || drRegionChanged || autoPauseChanged {
 		var upd client.UpdateDatabaseRequest
 		if nameChanged {
 			n := plan.Name.ValueString()
@@ -722,6 +732,10 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 		}
 		if maxStorageChanged {
 			upd.MaxStorageGB = resourcekit.IntPtr(plan.MaxStorageGB)
+		}
+		if publicChanged {
+			v := plan.PubliclyAccessible.ValueBool()
+			upd.PubliclyAccessible = &v
 		}
 		if privateLinkChanged {
 			v := plan.PrivateLinkEnabled.ValueBool()

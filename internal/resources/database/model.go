@@ -74,6 +74,8 @@ type model struct {
 	StorageTier                      types.String   `tfsdk:"storage_tier"`
 	ProvisionedIOPS                  types.Int64    `tfsdk:"provisioned_iops"`
 	CustomPort                       types.Int64    `tfsdk:"custom_port"`
+	PubliclyAccessible               types.Bool     `tfsdk:"publicly_accessible"`
+	PublicEndpoint                   types.String   `tfsdk:"public_endpoint"`
 	PrivateLinkEnabled               types.Bool     `tfsdk:"private_link_enabled"`
 	ParameterGroupID                 types.String   `tfsdk:"parameter_group_id"`
 	ParameterGroupStatus             types.String   `tfsdk:"parameter_group_status"`
@@ -157,6 +159,7 @@ func toCreateRequest(ctx context.Context, plan model, password string) (client.C
 		StorageTier:                      knownString(plan.StorageTier),
 		ProvisionedIOPS:                  resourcekit.IntPtr(plan.ProvisionedIOPS),
 		CustomPort:                       resourcekit.IntPtr(plan.CustomPort),
+		PubliclyAccessible:               boolPtr(plan.PubliclyAccessible),
 		PrivateLinkEnabled:               boolPtr(plan.PrivateLinkEnabled),
 		ParameterGroupID:                 knownString(plan.ParameterGroupID),
 		PerformanceInsightsEnabled:       boolPtr(plan.PerformanceInsightsEnabled),
@@ -267,6 +270,8 @@ func fromAPIResponse(prev model, db *client.Database) (model, diag.Diagnostics) 
 		StorageTier:                      types.StringValue(db.StorageTier),
 		ProvisionedIOPS:                  optionalInt64(db.ProvisionedIOPS),
 		CustomPort:                       chosenInt(prev.CustomPort, db.CustomPort),
+		PubliclyAccessible:               types.BoolValue(db.PubliclyAccessible),
+		PublicEndpoint:                   resourcekit.OptionalString(db.PublicEndpoint),
 		PrivateLinkEnabled:               types.BoolValue(db.PrivateLinkEnabled),
 		ParameterGroupID:                 resourcekit.OptionalString(db.ParameterGroupID),
 		ParameterGroupStatus:             resourcekit.OptionalString(db.ParameterGroupStatus),
@@ -377,6 +382,10 @@ func pendingModel(plan model, id, adminUsername string) model {
 	if m.CustomPort.IsUnknown() {
 		m.CustomPort = types.Int64Null()
 	}
+	if m.PubliclyAccessible.IsUnknown() {
+		m.PubliclyAccessible = types.BoolValue(false)
+	}
+	m.PublicEndpoint = types.StringNull()
 	if m.PrivateLinkEnabled.IsUnknown() {
 		m.PrivateLinkEnabled = types.BoolValue(false)
 	}

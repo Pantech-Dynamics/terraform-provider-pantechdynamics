@@ -135,6 +135,7 @@ output "orders_connection" {
 - `primary_database_id` (String) Set to a database's id (db_...) to make this database a read replica of it: a database of its own, with its own hostname, that copies the primary and then follows it, read only, on a different server. engine, version, zone_id and subnet_id must be the primary's; the admin login and password are the primary's, so do not set password_wo. It is billed like any database of its plan. A primary with read replicas cannot be deleted. Changing it replaces the database.
 - `private_link_enabled` (Boolean) Enable cross-VPC private endpoint sharing. Updated in place.
 - `provisioned_iops` (Number) The data disk's IOPS with `storage_tier = "provisioned_iops"`: one of the amounts in `provisioned_iops` of the zone's storage in pantechdynamics_database_engines, which is empty where none are offered. IOPS above 3,000 are billed by the hour, also while the database is stopped. Chosen at create; changing it replaces the database.
+- `publicly_accessible` (Boolean) Make a database in a VPC subnet reachable from the internet at `public_endpoint`, from the addresses its access rules allow. Its public address is billed by the hour while it is held, also while the database is stopped. Updated in place.
 - `replication_delay_seconds` (Number) For a read replica: how many seconds after its primary it applies each change, up to 86400 (24 hours), so a mistake on the primary can be left out by promoting the replica in time. Changing it replaces the database.
 - `restore_from_database_id` (String) Make this database a copy of another (db_...) as it was at restore_target_time. Set with restore_target_time, and the source's engine, version and zone_id. Changing it replaces the database.
 - `restore_target_time` (String) The second (RFC 3339) to copy restore_from_database_id at, inside its restore window. Changing it replaces the database.
@@ -168,6 +169,7 @@ output "orders_connection" {
 - `pooled_port` (Number) The pooler's port while it runs, at the database's hostname; null while it does not.
 - `port` (Number) TCP port the engine listens on, for example 5432 for PostgreSQL.
 - `private_ip` (String) Private IPv4 address of the database.
+- `public_endpoint` (String) The hostname to connect to from the internet, on the same port. Null while public access is off or being set up, which takes about a minute: the next refresh shows it.
 - `replica_role` (String) `replica` for a read replica, else `standalone`.
 - `standby_zone_id` (String) Zone of the standby (the database's own zone, on another server host), or null when the database has none.
 - `tls_required` (Boolean) True when the database enforces verified TLS 1.2+ and refuses plaintext connections.
