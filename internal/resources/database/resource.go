@@ -370,11 +370,6 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Optional:    true,
 				Computed:    true,
 			},
-			"backup_replication_region": schema.StringAttribute{
-				Description: "Optional secondary region for cross-region backup replication. Updated in place.",
-				Optional:    true,
-				Computed:    true,
-			},
 			"auto_pause_minutes": schema.Int64Attribute{
 				Description: "Pause the database after this many minutes with no connections, 15 to 10080; 0, the default, never does. A paused database is billed for storage only, and starts again by itself when someone connects: that first connection waits a few seconds. `desired_state` does not change. Not for a read replica or a database with a standby. Updated in place.",
 				Optional:    true,
@@ -669,12 +664,11 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 	piRetChanged := !plan.PerformanceInsightsRetentionDays.IsUnknown() && !plan.PerformanceInsightsRetentionDays.Equal(state.PerformanceInsightsRetentionDays)
 	auditChanged := !plan.AuditLoggingEnabled.IsUnknown() && !plan.AuditLoggingEnabled.Equal(state.AuditLoggingEnabled)
 	iamChanged := !plan.IAMAuthEnabled.IsUnknown() && !plan.IAMAuthEnabled.Equal(state.IAMAuthEnabled)
-	drRegionChanged := !plan.BackupReplicationRegion.IsUnknown() && !plan.BackupReplicationRegion.Equal(state.BackupReplicationRegion)
 	autoPauseChanged := !plan.AutoPauseMinutes.IsUnknown() && !plan.AutoPauseMinutes.Equal(state.AutoPauseMinutes)
 	planChanged := !plan.PlanSlug.IsUnknown() && !state.PlanSlug.IsNull() && !plan.PlanSlug.Equal(state.PlanSlug)
 	poolingChanged := poolingDiffers(plan, state)
 
-	if nameChanged || protectionChanged || tagsChanged || maintDayChanged || maintHourChanged || autoMinorChanged || backupHourChanged || backupRetChanged || pitrChanged || autoscaleChanged || maxStorageChanged || publicChanged || paramGroupChanged || piChanged || piRetChanged || auditChanged || iamChanged || drRegionChanged || autoPauseChanged {
+	if nameChanged || protectionChanged || tagsChanged || maintDayChanged || maintHourChanged || autoMinorChanged || backupHourChanged || backupRetChanged || pitrChanged || autoscaleChanged || maxStorageChanged || publicChanged || paramGroupChanged || piChanged || piRetChanged || auditChanged || iamChanged || autoPauseChanged {
 		var upd client.UpdateDatabaseRequest
 		if nameChanged {
 			n := plan.Name.ValueString()
@@ -745,10 +739,6 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 		if iamChanged {
 			v := plan.IAMAuthEnabled.ValueBool()
 			upd.IAMAuthEnabled = &v
-		}
-		if drRegionChanged {
-			v := plan.BackupReplicationRegion.ValueString()
-			upd.BackupReplicationRegion = &v
 		}
 		if autoPauseChanged {
 			upd.AutoPauseMinutes = resourcekit.IntPtr(plan.AutoPauseMinutes)

@@ -173,7 +173,6 @@ type Database struct {
 	PerformanceInsightsRetentionDays int64                              `json:"performance_insights_retention_days"`
 	AuditLoggingEnabled              bool                               `json:"audit_logging_enabled"`
 	IAMAuthEnabled                   bool                               `json:"iam_auth_enabled"`
-	BackupReplicationRegion          *string                            `json:"backup_replication_region"`
 	AutoPauseMinutes                 int64                              `json:"auto_pause_minutes"`
 }
 
@@ -224,7 +223,6 @@ type CreateDatabaseRequest struct {
 	PerformanceInsightsRetentionDays *int64 `json:"performance_insights_retention_days,omitempty"`
 	AuditLoggingEnabled              *bool  `json:"audit_logging_enabled,omitempty"`
 	IAMAuthEnabled                   *bool  `json:"iam_auth_enabled,omitempty"`
-	BackupReplicationRegion          string `json:"backup_replication_region,omitempty"`
 	AutoPauseMinutes                 *int64 `json:"auto_pause_minutes,omitempty"`
 }
 
@@ -512,7 +510,6 @@ type UpdateDatabaseRequest struct {
 	PerformanceInsightsRetentionDays *int64             `json:"performance_insights_retention_days,omitempty"`
 	AuditLoggingEnabled              *bool              `json:"audit_logging_enabled,omitempty"`
 	IAMAuthEnabled                   *bool              `json:"iam_auth_enabled,omitempty"`
-	BackupReplicationRegion          *string            `json:"backup_replication_region,omitempty"`
 	AutoPauseMinutes                 *int64             `json:"auto_pause_minutes,omitempty"`
 }
 

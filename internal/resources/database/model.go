@@ -85,7 +85,6 @@ type model struct {
 	PerformanceInsightsRetentionDays types.Int64    `tfsdk:"performance_insights_retention_days"`
 	AuditLoggingEnabled              types.Bool     `tfsdk:"audit_logging_enabled"`
 	IAMAuthEnabled                   types.Bool     `tfsdk:"iam_auth_enabled"`
-	BackupReplicationRegion          types.String   `tfsdk:"backup_replication_region"`
 	AutoPauseMinutes                 types.Int64    `tfsdk:"auto_pause_minutes"`
 	ObservedState                    types.String   `tfsdk:"observed_state"`
 	FailureCode                      types.String   `tfsdk:"failure_code"`
@@ -165,7 +164,6 @@ func toCreateRequest(ctx context.Context, plan model, password string) (client.C
 		PerformanceInsightsRetentionDays: resourcekit.IntPtr(plan.PerformanceInsightsRetentionDays),
 		AuditLoggingEnabled:              boolPtr(plan.AuditLoggingEnabled),
 		IAMAuthEnabled:                   boolPtr(plan.IAMAuthEnabled),
-		BackupReplicationRegion:          knownString(plan.BackupReplicationRegion),
 		AutoPauseMinutes:                 resourcekit.IntPtr(plan.AutoPauseMinutes),
 	}
 	if plan.AccessRules.IsNull() || plan.AccessRules.IsUnknown() {
@@ -280,7 +278,6 @@ func fromAPIResponse(prev model, db *client.Database) (model, diag.Diagnostics) 
 		PerformanceInsightsRetentionDays: types.Int64Value(db.PerformanceInsightsRetentionDays),
 		AuditLoggingEnabled:              types.BoolValue(db.AuditLoggingEnabled),
 		IAMAuthEnabled:                   types.BoolValue(db.IAMAuthEnabled),
-		BackupReplicationRegion:          resourcekit.OptionalString(db.BackupReplicationRegion),
 		AutoPauseMinutes:                 types.Int64Value(db.AutoPauseMinutes),
 		ObservedState:                    types.StringValue(db.ObservedState),
 		FailureCode:                      resourcekit.OptionalString(db.FailureCode),
@@ -404,7 +401,6 @@ func pendingModel(plan model, id, adminUsername string) model {
 	if m.IAMAuthEnabled.IsUnknown() {
 		m.IAMAuthEnabled = types.BoolValue(false)
 	}
-	m.BackupReplicationRegion = nullIfUnknown(m.BackupReplicationRegion)
 	if m.AutoPauseMinutes.IsUnknown() {
 		m.AutoPauseMinutes = types.Int64Value(0)
 	}

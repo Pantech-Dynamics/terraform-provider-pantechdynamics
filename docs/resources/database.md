@@ -106,7 +106,6 @@ output "orders_connection" {
 - `audit_logging_enabled` (Boolean) Keep an audit log on the server: connections, schema and role changes on PostgreSQL; connections, schema, user and permission changes on MariaDB; every statement on MySQL, which slows a busy database. The last 1 GB or so is kept. Updated in place; on PostgreSQL a change takes effect at the next reboot (pending_reboot).
 - `auto_minor_version_upgrade` (Boolean) Automatically apply minor engine and OS updates during the maintenance window. Updated in place.
 - `auto_pause_minutes` (Number) Pause the database after this many minutes with no connections, 15 to 10080; 0, the default, never does. A paused database is billed for storage only, and starts again by itself when someone connects: that first connection waits a few seconds. `desired_state` does not change. Not for a read replica or a database with a standby. Updated in place.
-- `backup_replication_region` (String) Optional secondary region for cross-region backup replication. Updated in place.
 - `backup_retention_days` (Number) Automated backup retention period in days (0-35). Updated in place.
 - `backup_window_hour_utc` (Number) Preferred daily automated backup hour in UTC (0-23). Updated in place.
 - `charset` (String) Character set of new databases on the server, on MySQL and MariaDB, for example `latin1` (default `utf8mb4`). PostgreSQL is always `UTF8`. Chosen at create; changing it replaces the database.
