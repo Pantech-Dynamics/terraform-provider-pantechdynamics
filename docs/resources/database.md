@@ -126,8 +126,8 @@ output "orders_connection" {
 - `parameter_group_id` (String) Optional parameter group id (dbpg_...) attached to this database. Updated in place.
 - `password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Admin password, 16 to 128 printable ASCII characters with no spaces, quotes or backslashes. Write-only: Terraform sends it to the API and never stores it in plan or state, and the API never returns it. Requires Terraform 1.11 or later. It is required, except on a read replica (primary_database_id set), which signs in with its primary's password and must not set it: a password the API generates is returned only once and could not be kept out of state. Terraform cannot see a change to a write-only value: to change the password, change password_wo and increase password_wo_version together. Read it from a secret store or an ephemeral resource, not a literal.
 - `password_wo_version` (Number) Any number that you change whenever password_wo changes. A change sets the database's admin password to password_wo in place (the database must be running, and is started for it if needed). After an import it holds no value, so setting it sets the password.
-- `performance_insights_enabled` (Boolean) Enable Performance Insights query telemetry. Updated in place.
-- `performance_insights_retention_days` (Number) Retention period in days for Performance Insights data. Updated in place.
+- `performance_insights_enabled` (Boolean) Record query insights. Updated in place.
+- `performance_insights_retention_days` (Number) How many days query insights are kept. Updated in place.
 - `pitr_enabled` (Boolean) Keep the transaction log so a new database can be made as this one was at any second in its restore window. Needs backup_retention_days of 1 or more; turning it off deletes the kept log. Updated in place.
 - `pool_mode` (String) Connection pooling mode: `transaction` (the default) or `session`. Updated in place.
 - `pool_size` (Number) Server connections the pooler keeps per database and login, 1-500 (default 25). Updated in place.

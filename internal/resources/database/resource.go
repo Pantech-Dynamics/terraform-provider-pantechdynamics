@@ -351,12 +351,12 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Computed:    true,
 			},
 			"performance_insights_enabled": schema.BoolAttribute{
-				Description: "Enable Performance Insights query telemetry. Updated in place.",
+				Description: "Record query insights. Updated in place.",
 				Optional:    true,
 				Computed:    true,
 			},
 			"performance_insights_retention_days": schema.Int64Attribute{
-				Description: "Retention period in days for Performance Insights data. Updated in place.",
+				Description: "How many days query insights are kept. Updated in place.",
 				Optional:    true,
 				Computed:    true,
 			},
