@@ -71,8 +71,6 @@ type model struct {
 	PooledHostname                   types.String   `tfsdk:"pooled_hostname"`
 	StorageAutoscalingEnabled        types.Bool     `tfsdk:"storage_autoscaling_enabled"`
 	MaxStorageGB                     types.Int64    `tfsdk:"max_storage_gb"`
-	StorageTier                      types.String   `tfsdk:"storage_tier"`
-	ProvisionedIOPS                  types.Int64    `tfsdk:"provisioned_iops"`
 	CustomPort                       types.Int64    `tfsdk:"custom_port"`
 	PubliclyAccessible               types.Bool     `tfsdk:"publicly_accessible"`
 	PublicEndpoint                   types.String   `tfsdk:"public_endpoint"`
@@ -156,8 +154,6 @@ func toCreateRequest(ctx context.Context, plan model, password string) (client.C
 		HAEnabled:                        boolPtr(plan.HAEnabled),
 		StorageAutoscalingEnabled:        boolPtr(plan.StorageAutoscalingEnabled),
 		MaxStorageGB:                     resourcekit.IntPtr(plan.MaxStorageGB),
-		StorageTier:                      knownString(plan.StorageTier),
-		ProvisionedIOPS:                  resourcekit.IntPtr(plan.ProvisionedIOPS),
 		CustomPort:                       resourcekit.IntPtr(plan.CustomPort),
 		PubliclyAccessible:               boolPtr(plan.PubliclyAccessible),
 		ParameterGroupID:                 knownString(plan.ParameterGroupID),
@@ -266,8 +262,6 @@ func fromAPIResponse(prev model, db *client.Database) (model, diag.Diagnostics) 
 		PooledHostname:                   resourcekit.OptionalString(db.PooledHostname),
 		StorageAutoscalingEnabled:        types.BoolValue(db.StorageAutoscalingEnabled),
 		MaxStorageGB:                     optionalInt64(db.MaxStorageGB),
-		StorageTier:                      types.StringValue(db.StorageTier),
-		ProvisionedIOPS:                  optionalInt64(db.ProvisionedIOPS),
 		CustomPort:                       chosenInt(prev.CustomPort, db.CustomPort),
 		PubliclyAccessible:               types.BoolValue(db.PubliclyAccessible),
 		PublicEndpoint:                   resourcekit.OptionalString(db.PublicEndpoint),
@@ -373,10 +367,6 @@ func pendingModel(plan model, id, adminUsername string) model {
 	}
 	if m.MaxStorageGB.IsUnknown() {
 		m.MaxStorageGB = types.Int64Null()
-	}
-	m.StorageTier = nullIfUnknown(m.StorageTier)
-	if m.ProvisionedIOPS.IsUnknown() {
-		m.ProvisionedIOPS = types.Int64Null()
 	}
 	if m.CustomPort.IsUnknown() {
 		m.CustomPort = types.Int64Null()

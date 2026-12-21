@@ -91,7 +91,7 @@ func TestOnlyAChangedSettingReplacesTheDatabase(t *testing.T) {
 	}
 	state := map[string]tftypes.Value{
 		"id": str("db_1"), "admin_username": str("dbadmin"), "desired_state": str("running"), "observed_state": str("running"),
-		"storage_gb": num(50), "data_volume_size_gb": num(50), "storage_tier": str("gp_ssd"), "encrypted": tftypes.NewValue(tftypes.Bool, false),
+		"storage_gb": num(50), "data_volume_size_gb": num(50), "encrypted": tftypes.NewValue(tftypes.Bool, false),
 	}
 	for k, v := range config {
 		state[k] = v
@@ -109,7 +109,7 @@ func TestOnlyAChangedSettingReplacesTheDatabase(t *testing.T) {
 	}
 	for name, v := range map[string]tftypes.Value{
 		"custom_port": num(5544), "charset": str("latin1"), "collation": str("latin1_bin"), "timezone": str("Africa/Lagos"),
-		"initial_database_name": str("app"), "storage_tier": str("provisioned_iops"), "provisioned_iops": num(6000),
+		"initial_database_name": str("app"),
 	} {
 		if got := planned(t, state, with(config, name, v)); len(got) != 1 {
 			t.Errorf("%s: replaced by %v, want only itself", name, got)

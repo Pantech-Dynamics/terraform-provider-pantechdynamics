@@ -49,7 +49,6 @@ type DatabaseStorageOption struct {
 	MinIsPlanDisk        bool    `json:"min_is_plan_disk"`
 	MaxGB                int64   `json:"max_gb"`
 	StepGB               int64   `json:"step_gb"`
-	ProvisionedIOPS      []int64 `json:"provisioned_iops"`
 	PricePerGBMonthMinor *int64  `json:"price_per_gb_month_minor"`
 	Currency             *string `json:"currency"`
 }
@@ -159,8 +158,6 @@ type Database struct {
 	PooledHostname                   *string                            `json:"pooled_hostname"`
 	StorageAutoscalingEnabled        bool                               `json:"storage_autoscaling_enabled"`
 	MaxStorageGB                     *int64                             `json:"max_storage_gb"`
-	StorageTier                      string                             `json:"storage_tier"`
-	ProvisionedIOPS                  *int64                             `json:"provisioned_iops"`
 	CustomPort                       *int64                             `json:"custom_port"`
 	PubliclyAccessible               bool                               `json:"publicly_accessible"`
 	PublicEndpoint                   *string                            `json:"public_endpoint"`
@@ -215,8 +212,6 @@ type CreateDatabaseRequest struct {
 	PoolSize                         *int64 `json:"pool_size,omitempty"`
 	StorageAutoscalingEnabled        *bool  `json:"storage_autoscaling_enabled,omitempty"`
 	MaxStorageGB                     *int64 `json:"max_storage_gb,omitempty"`
-	StorageTier                      string `json:"storage_tier,omitempty"`
-	ProvisionedIOPS                  *int64 `json:"provisioned_iops,omitempty"`
 	CustomPort                       *int64 `json:"custom_port,omitempty"`
 	PubliclyAccessible               *bool  `json:"publicly_accessible,omitempty"`
 	ParameterGroupID                 string `json:"parameter_group_id,omitempty"`
@@ -504,8 +499,6 @@ type UpdateDatabaseRequest struct {
 	PITREnabled                      *bool              `json:"pitr_enabled,omitempty"`
 	StorageAutoscalingEnabled        *bool              `json:"storage_autoscaling_enabled,omitempty"`
 	MaxStorageGB                     *int64             `json:"max_storage_gb,omitempty"`
-	StorageTier                      *string            `json:"storage_tier,omitempty"`
-	ProvisionedIOPS                  *int64             `json:"provisioned_iops,omitempty"`
 	PubliclyAccessible               *bool              `json:"publicly_accessible,omitempty"`
 	ParameterGroupID                 *string            `json:"parameter_group_id,omitempty"`
 	PerformanceInsightsEnabled       *bool              `json:"performance_insights_enabled,omitempty"`

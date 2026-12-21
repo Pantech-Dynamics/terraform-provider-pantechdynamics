@@ -300,19 +300,6 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Optional:    true,
 				Computed:    true,
 			},
-			"storage_tier": schema.StringAttribute{
-				Description:   "`gp_ssd` (the default), or `provisioned_iops` together with provisioned_iops. Chosen at create; changing it replaces the database.",
-				Optional:      true,
-				Computed:      true,
-				PlanModifiers: replaceSet,
-				Validators:    []validator.String{resourcekit.OneOf("gp_ssd", "provisioned_iops")},
-			},
-			"provisioned_iops": schema.Int64Attribute{
-				Description:   "The data disk's IOPS with `storage_tier = \"provisioned_iops\"`: one of the amounts in `provisioned_iops` of the zone's storage in pantechdynamics_database_engines, which is empty where none are offered. IOPS above 3,000 are billed by the hour, also while the database is stopped. Chosen at create; changing it replaces the database.",
-				Optional:      true,
-				Computed:      true,
-				PlanModifiers: replaceSetInt,
-			},
 			"custom_port": schema.Int64Attribute{
 				Description:   "Port the engine listens on, 1024 to 65535 (default 5432 on PostgreSQL, 3306 on MySQL and MariaDB). 4444, 6032, 6033, 6070, 6432, 33060 and 33062 are used by the server itself and refused. Chosen at create; changing it replaces the database.",
 				Optional:      true,

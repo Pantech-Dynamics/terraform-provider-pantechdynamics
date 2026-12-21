@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+BREAKING CHANGES:
+
+- `pantechdynamics_database`: `storage_tier` and `provisioned_iops` are removed, and so is `provisioned_iops` of `pantechdynamics_database_engines`: the provisioned-IOPS storage tier is no longer offered. Remove them from your configuration. Databases that already have the tier keep it.
+
 ## 0.17.0 (2026-12-21)
 
 FEATURES:
