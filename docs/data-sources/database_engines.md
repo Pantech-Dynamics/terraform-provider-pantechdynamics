@@ -60,6 +60,7 @@ Read-Only:
 - `min_gb` (Number) Minimum data disk in GB. 0 means the plan's disk_gb is the minimum; otherwise the minimum is the larger of the plan's disk_gb and this value.
 - `min_is_plan_disk` (Boolean) True when min_gb is 0, so the chosen plan's disk_gb is the minimum.
 - `price_per_gb_month_minor` (Number) Price of one GB of data disk for a 730-hour month, in minor units of currency (kobo or cents). Null when the zone could not be priced.
+- `provisioned_iops` (List of Number) The amounts provisioned_iops on pantechdynamics_database may be here. Empty when storage with provisioned IOPS is not offered.
 - `step_gb` (Number) Above the minimum, storage_gb must be a multiple of this.
 - `zone_id` (String) The zone, for example "af-abj-2".
 

@@ -31,6 +31,7 @@ type fakeAPI struct {
 	resizes     []int64
 	resizeLags  bool // a resize stays pending until a WaitUntil, as one in flight does
 	actionOrder []string
+	poolings    []client.DatabasePoolingRequest
 }
 
 func now() *time.Time {
@@ -150,6 +151,61 @@ func (f *fakeAPI) DeleteDatabase(_ context.Context, id string) (*client.Operatio
 	}
 	db.DesiredState, db.ObservedState = client.DatabaseDeleted, client.DatabaseDeleted
 	return &client.OperationReference{OperationID: "op_del", ResourceID: id}, nil
+}
+
+func (f *fakeAPI) DeleteDatabaseWithFinalSnapshot(ctx context.Context, id, _ string) (*client.OperationReference, error) {
+	return f.DeleteDatabase(ctx, id)
+}
+
+func (f *fakeAPI) UpdateDatabase(_ context.Context, id string, req client.UpdateDatabaseRequest) (*client.Database, error) {
+	db := f.find(id)
+	if db == nil {
+		return nil, fmt.Errorf("updating: %w", client.ErrNotFound)
+	}
+	if req.Name != nil {
+		db.Name = *req.Name
+	}
+	if req.DeletionProtection != nil {
+		db.DeletionProtection = *req.DeletionProtection
+	}
+	if req.Tags != nil {
+		db.Tags = *req.Tags
+	}
+	cp := *db
+	return &cp, nil
+}
+
+func (f *fakeAPI) ResizeDatabasePlan(_ context.Context, id, planSlug string) (*client.OperationReference, error) {
+	db := f.find(id)
+	if db == nil {
+		return nil, fmt.Errorf("resizing: %w", client.ErrNotFound)
+	}
+	db.PlanID = planSlug
+	return &client.OperationReference{OperationID: "op_resize", ResourceID: id}, nil
+}
+
+// ConfigureDatabasePooling applies at once, as the server would once its
+// operation succeeds.
+func (f *fakeAPI) ConfigureDatabasePooling(_ context.Context, id string, req client.DatabasePoolingRequest) (*client.OperationReference, error) {
+	f.poolings = append(f.poolings, req)
+	f.actionOrder = append(f.actionOrder, "pooling")
+	db := f.find(id)
+	if db == nil {
+		return nil, fmt.Errorf("pooling: %w", client.ErrNotFound)
+	}
+	db.PoolingEnabled = req.Enabled
+	db.PooledPort = nil
+	if req.Enabled {
+		db.PoolMode, db.PoolSize = "transaction", 25
+		if req.PoolMode != "" {
+			db.PoolMode = req.PoolMode
+		}
+		if req.PoolSize > 0 {
+			db.PoolSize = req.PoolSize
+		}
+		db.PooledPort = ptr(int64(6432))
+	}
+	return &client.OperationReference{OperationID: "op_pooling", ResourceID: id}, nil
 }
 
 func (f *fakeAPI) StartDatabase(_ context.Context, id string) (*client.OperationReference, error) {

@@ -113,3 +113,32 @@ func TestSecurityGroupIDsValidator(t *testing.T) {
 		})
 	}
 }
+
+func TestAutoPauseValidator(t *testing.T) {
+	for minutes, ok := range map[int64]bool{0: true, 15: true, 10080: true, 1: false, 14: false, 10081: false, -5: false} {
+		resp := &validator.Int64Response{}
+		autoPauseValidator{}.ValidateInt64(context.Background(), validator.Int64Request{Path: path.Root("auto_pause_minutes"), ConfigValue: types.Int64Value(minutes)}, resp)
+		if resp.Diagnostics.HasError() == ok {
+			t.Errorf("%d minutes: %v", minutes, resp.Diagnostics)
+		}
+	}
+}
+
+// The API reports an engine's default as null and may respell a name; the
+// configured value stays, or Terraform reports an inconsistent result.
+func TestSettingsFixedAtCreateKeepTheConfiguredValue(t *testing.T) {
+	db := &seeded("running").dbs[0]
+	db.Charset = ptr("utf8mb3")
+	db.Collation = ptr("C")
+	got, diags := fromAPIResponse(model{
+		Timezone: types.StringValue("UTC"), Charset: types.StringValue("utf8"), CustomPort: types.Int64Value(5432),
+		InitialDatabaseName: types.StringUnknown(),
+	}, db)
+	if diags.HasError() {
+		t.Fatal(diags)
+	}
+	if got.Timezone.ValueString() != "UTC" || got.Charset.ValueString() != "utf8" || got.CustomPort.ValueInt64() != 5432 ||
+		got.Collation.ValueString() != "C" || !got.InitialDatabaseName.IsNull() {
+		t.Fatalf("got %v %v %v %v %v", got.Timezone, got.Charset, got.CustomPort, got.Collation, got.InitialDatabaseName)
+	}
+}

@@ -12,6 +12,7 @@ import (
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/certificates"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/cloudproviders"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/containerrepositories"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/databasecacert"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/databaseengines"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/diskofferings"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/dnsrecords"
@@ -42,6 +43,8 @@ import (
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/cloudconnectionfederation"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/containerrepository"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/database"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/databaseencryptionkey"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/databaseprivateendpoint"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/databasesnapshot"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/dnsrecord"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/dnszone"
@@ -242,6 +245,8 @@ func (p *PantechDynamicsProvider) Resources(_ context.Context) []func() resource
 		bucketshare.New,
 		containerrepository.New,
 		database.New,
+		databaseencryptionkey.New,
+		databaseprivateendpoint.New,
 		databasesnapshot.New,
 		cloudconnection.New,
 		cloudconnectionfederation.New,
@@ -298,6 +303,7 @@ func (p *PantechDynamicsProvider) DataSources(_ context.Context) []func() dataso
 		containerrepositories.New,
 		containerrepositories.NewSingle,
 		cloudproviders.New,
+		databasecacert.New,
 		databaseengines.New,
 		diskofferings.New,
 		iam.NewActions,
@@ -311,6 +317,7 @@ func (p *PantechDynamicsProvider) DataSources(_ context.Context) []func() dataso
 		instanceaccess.New,
 		instancesizing.New,
 		kubernetesversions.New,
+		lookups.NewDatabase,
 		lookups.NewDNSZone,
 		lookups.NewDomain,
 		lookups.NewInstance,

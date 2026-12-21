@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+FEATURES:
+
+- **New resource:** `pantechdynamics_database_encryption_key`, your own encryption key for databases, used as `kms_key_id` on an encrypted `pantechdynamics_database`. `enabled = false` stops databases that use it from starting; running ones keep running. Destroying it deletes the key for good, which the API refuses while a database or snapshot uses it. Import by id.
+- **New resource:** `pantechdynamics_database_private_endpoint`, a private address for a database in another of your VPCs. Billed by the hour as a server of the smallest plan. Import by `<database_id>/<endpoint_id>`.
+
+ENHANCEMENTS:
+
+- `pantechdynamics_database`: `custom_port`, `charset`, `collation`, `timezone` and `initial_database_name` set up a new database's server; changing one replaces the database. `audit_logging_enabled` keeps an audit log on the server and `auto_pause_minutes` (15 to 10080) stops a database nobody is connected to, both changed in place. `storage_tier = "provisioned_iops"` with `provisioned_iops` sets the data disk's IOPS where the new `provisioned_iops` of `pantechdynamics_database_engines` lists amounts.
+- `pantechdynamics_database`: `publicly_accessible = true` makes a database in a VPC subnet reachable from the internet at `public_endpoint`, from the addresses its access rules allow, changed in place. The public address is billed while it is held.
+- `pantechdynamics_database`: `encrypted = true` encrypts the data disk at rest, with its snapshots and backups, where the platform offers it. Changing it replaces the database. `kms_key_id` uses your own key.
+- `pantechdynamics_database`: `primary_database_id` creates a read replica, on a different server from its primary. A replica takes its primary's admin login and password, so `password_wo` is now optional: required for a database, refused on a replica. `ha_enabled` keeps a standby on another server host in the same zone, billed as a second database of the same plan; it is not offered in zones with private networks. `standby_zone_id` reports the standby's zone and `replica_role` is `replica` or `standalone`.
+- `pantechdynamics_database`: `pooling_enabled`, `pool_mode` and `pool_size` now run a connection pooler on the database's server (port 6432 on PostgreSQL, 6033 on MySQL and MariaDB, at the database's hostname, same logins and TLS) and are updated in place. On a new database the pooler is turned on once it runs; a stopped database is started for the change and stopped again. `pooled_port` is set once the pooler runs. `pool_mode` accepts `transaction` or `session` and `pool_size` 1-500, checked at plan time. The pooler is billed while it runs: the database's vCPUs, at least 2, at USD 0.0165 per vCPU-hour.
+
 ## 0.16.0 (2026-12-16)
 
 ENHANCEMENTS:

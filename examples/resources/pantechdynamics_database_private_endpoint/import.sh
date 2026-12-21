@@ -1,0 +1,1 @@
+terraform import pantechdynamics_database_private_endpoint.apps db_0123456789abcdef/dbpe_0123456789abcdef

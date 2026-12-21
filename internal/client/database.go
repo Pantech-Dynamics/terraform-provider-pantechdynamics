@@ -49,6 +49,7 @@ type DatabaseStorageOption struct {
 	MinIsPlanDisk        bool    `json:"min_is_plan_disk"`
 	MaxGB                int64   `json:"max_gb"`
 	StepGB               int64   `json:"step_gb"`
+	ProvisionedIOPS      []int64 `json:"provisioned_iops"`
 	PricePerGBMonthMinor *int64  `json:"price_per_gb_month_minor"`
 	Currency             *string `json:"currency"`
 }
@@ -116,29 +117,115 @@ type Database struct {
 	// ranges. EffectiveAccessRules is the allow-list as applied: the access
 	// rules plus the ranges the groups add. IgnoredSecurityGroupRules are the
 	// groups' rules that do not apply to the database, with the reason.
-	SecurityGroupIDs          []string                           `json:"security_group_ids"`
-	EffectiveAccessRules      []DatabaseEffectiveAccessRule      `json:"effective_access_rules"`
-	IgnoredSecurityGroupRules []DatabaseIgnoredSecurityGroupRule `json:"ignored_security_group_rules"`
-	FailureCode               *string                            `json:"failure_code"`
-	CreatedAt                 *time.Time                         `json:"created_at"`
-	UpdatedAt                 *time.Time                         `json:"updated_at"`
+	SecurityGroupIDs                 []string                           `json:"security_group_ids"`
+	EffectiveAccessRules             []DatabaseEffectiveAccessRule      `json:"effective_access_rules"`
+	IgnoredSecurityGroupRules        []DatabaseIgnoredSecurityGroupRule `json:"ignored_security_group_rules"`
+	FailureCode                      *string                            `json:"failure_code"`
+	CreatedAt                        *time.Time                         `json:"created_at"`
+	UpdatedAt                        *time.Time                         `json:"updated_at"`
+	TLSRequired                      bool                               `json:"tls_required"`
+	DeletionProtection               bool                               `json:"deletion_protection"`
+	Tags                             map[string]string                  `json:"tags"`
+	DiskTotalBytes                   *int64                             `json:"disk_total_bytes"`
+	DiskUsedBytes                    *int64                             `json:"disk_used_bytes"`
+	DiskAvailBytes                   *int64                             `json:"disk_avail_bytes"`
+	DiskUsedPercent                  *int64                             `json:"disk_used_percent"`
+	PendingPlanID                    *string                            `json:"pending_plan_id"`
+	TLSCertificateNotAfter           *time.Time                         `json:"tls_certificate_not_after"`
+	MaintenanceWindowDay             int64                              `json:"maintenance_window_day"`
+	MaintenanceWindowHourUTC         int64                              `json:"maintenance_window_hour_utc"`
+	AutoMinorVersionUpgrade          bool                               `json:"auto_minor_version_upgrade"`
+	BackupWindowHourUTC              int64                              `json:"backup_window_hour_utc"`
+	BackupRetentionDays              int64                              `json:"backup_retention_days"`
+	PITREnabled                      bool                               `json:"pitr_enabled"`
+	EarliestRestorableTime           *time.Time                         `json:"earliest_restorable_time"`
+	LatestRestorableTime             *time.Time                         `json:"latest_restorable_time"`
+	Encrypted                        bool                               `json:"encrypted"`
+	KMSKeyID                         *string                            `json:"kms_key_id"`
+	InitialDatabaseName              *string                            `json:"initial_database_name"`
+	Charset                          *string                            `json:"charset"`
+	Collation                        *string                            `json:"collation"`
+	Timezone                         *string                            `json:"timezone"`
+	PrimaryDatabaseID                *string                            `json:"primary_database_id"`
+	ReplicaRole                      string                             `json:"replica_role"`
+	ReplicationLagMS                 *int64                             `json:"replication_lag_ms"`
+	ReplicationDelaySeconds          int64                              `json:"replication_delay_seconds"`
+	HAEnabled                        bool                               `json:"ha_enabled"`
+	StandbyZoneID                    *string                            `json:"standby_zone_id"`
+	PoolingEnabled                   bool                               `json:"pooling_enabled"`
+	PoolMode                         string                             `json:"pool_mode"`
+	PoolSize                         int64                              `json:"pool_size"`
+	PooledPort                       *int64                             `json:"pooled_port"`
+	PooledHostname                   *string                            `json:"pooled_hostname"`
+	StorageAutoscalingEnabled        bool                               `json:"storage_autoscaling_enabled"`
+	MaxStorageGB                     *int64                             `json:"max_storage_gb"`
+	StorageTier                      string                             `json:"storage_tier"`
+	ProvisionedIOPS                  *int64                             `json:"provisioned_iops"`
+	CustomPort                       *int64                             `json:"custom_port"`
+	PubliclyAccessible               bool                               `json:"publicly_accessible"`
+	PublicEndpoint                   *string                            `json:"public_endpoint"`
+	PrivateLinkEnabled               bool                               `json:"private_link_enabled"`
+	ParameterGroupID                 *string                            `json:"parameter_group_id"`
+	ParameterGroupStatus             *string                            `json:"parameter_group_status"`
+	ParameterGroupError              *string                            `json:"parameter_group_error"`
+	PendingReboot                    bool                               `json:"pending_reboot"`
+	PerformanceInsightsEnabled       bool                               `json:"performance_insights_enabled"`
+	PerformanceInsightsRetentionDays int64                              `json:"performance_insights_retention_days"`
+	AuditLoggingEnabled              bool                               `json:"audit_logging_enabled"`
+	IAMAuthEnabled                   bool                               `json:"iam_auth_enabled"`
+	BackupReplicationRegion          *string                            `json:"backup_replication_region"`
+	AutoPauseMinutes                 int64                              `json:"auto_pause_minutes"`
 }
 
 // CreateDatabaseRequest orders a database. AccessRules nil means the zone's
 // default rule, and an empty, non-nil slice means none. Password is the admin
 // password: it is sent once and never stored.
 type CreateDatabaseRequest struct {
-	Name          string    `json:"name"`
-	Engine        string    `json:"engine"`
-	Version       string    `json:"version"`
-	PlanSlug      string    `json:"plan_slug"`
-	ZoneID        string    `json:"zone_id"`
-	SubnetID      string    `json:"subnet_id,omitempty"`
-	AccessRules   *[]string `json:"access_rules,omitempty"`
-	AdminUsername string    `json:"admin_username,omitempty"`
-	Password      string    `json:"password,omitempty"`
+	Name             string    `json:"name"`
+	Engine           string    `json:"engine"`
+	Version          string    `json:"version"`
+	PlanSlug         string    `json:"plan_slug"`
+	ZoneID           string    `json:"zone_id"`
+	SubnetID         string    `json:"subnet_id,omitempty"`
+	AccessRules      *[]string `json:"access_rules,omitempty"`
+	AdminUsername    string    `json:"admin_username,omitempty"`
+	Password         string    `json:"password,omitempty"`
+	SourceSnapshotID string    `json:"source_snapshot_id,omitempty"`
 	// StorageGB is the data disk size; nil means the plan's disk_gb.
-	StorageGB *int64 `json:"storage_gb,omitempty"`
+	StorageGB                        *int64 `json:"storage_gb,omitempty"`
+	MaintenanceWindowDay             *int64 `json:"maintenance_window_day,omitempty"`
+	MaintenanceWindowHourUTC         *int64 `json:"maintenance_window_hour_utc,omitempty"`
+	AutoMinorVersionUpgrade          *bool  `json:"auto_minor_version_upgrade,omitempty"`
+	BackupWindowHourUTC              *int64 `json:"backup_window_hour_utc,omitempty"`
+	BackupRetentionDays              *int64 `json:"backup_retention_days,omitempty"`
+	PITREnabled                      *bool  `json:"pitr_enabled,omitempty"`
+	RestoreFromDatabaseID            string `json:"restore_from_database_id,omitempty"`
+	RestoreTargetTime                string `json:"restore_target_time,omitempty"`
+	Encrypted                        *bool  `json:"encrypted,omitempty"`
+	KMSKeyID                         string `json:"kms_key_id,omitempty"`
+	InitialDatabaseName              string `json:"initial_database_name,omitempty"`
+	Charset                          string `json:"charset,omitempty"`
+	Collation                        string `json:"collation,omitempty"`
+	Timezone                         string `json:"timezone,omitempty"`
+	PrimaryDatabaseID                string `json:"primary_database_id,omitempty"`
+	ReplicationDelaySeconds          *int64 `json:"replication_delay_seconds,omitempty"`
+	HAEnabled                        *bool  `json:"ha_enabled,omitempty"`
+	PoolingEnabled                   *bool  `json:"pooling_enabled,omitempty"`
+	PoolMode                         string `json:"pool_mode,omitempty"`
+	PoolSize                         *int64 `json:"pool_size,omitempty"`
+	StorageAutoscalingEnabled        *bool  `json:"storage_autoscaling_enabled,omitempty"`
+	MaxStorageGB                     *int64 `json:"max_storage_gb,omitempty"`
+	StorageTier                      string `json:"storage_tier,omitempty"`
+	ProvisionedIOPS                  *int64 `json:"provisioned_iops,omitempty"`
+	CustomPort                       *int64 `json:"custom_port,omitempty"`
+	PubliclyAccessible               *bool  `json:"publicly_accessible,omitempty"`
+	ParameterGroupID                 string `json:"parameter_group_id,omitempty"`
+	PerformanceInsightsEnabled       *bool  `json:"performance_insights_enabled,omitempty"`
+	PerformanceInsightsRetentionDays *int64 `json:"performance_insights_retention_days,omitempty"`
+	AuditLoggingEnabled              *bool  `json:"audit_logging_enabled,omitempty"`
+	IAMAuthEnabled                   *bool  `json:"iam_auth_enabled,omitempty"`
+	BackupReplicationRegion          string `json:"backup_replication_region,omitempty"`
+	AutoPauseMinutes                 *int64 `json:"auto_pause_minutes,omitempty"`
 }
 
 // DatabaseOrderReference is the 202 body of a database create. Password is set
@@ -402,6 +489,90 @@ func (c *Client) WaitForDatabaseOrder(ctx context.Context, id string) (*Database
 		return nil, err
 	}
 	return settled, nil
+}
+
+// UpdateDatabaseRequest updates mutable database metadata in place.
+type UpdateDatabaseRequest struct {
+	Name                             *string            `json:"name,omitempty"`
+	DeletionProtection               *bool              `json:"deletion_protection,omitempty"`
+	Tags                             *map[string]string `json:"tags,omitempty"`
+	MaintenanceWindowDay             *int64             `json:"maintenance_window_day,omitempty"`
+	MaintenanceWindowHourUTC         *int64             `json:"maintenance_window_hour_utc,omitempty"`
+	AutoMinorVersionUpgrade          *bool              `json:"auto_minor_version_upgrade,omitempty"`
+	BackupWindowHourUTC              *int64             `json:"backup_window_hour_utc,omitempty"`
+	BackupRetentionDays              *int64             `json:"backup_retention_days,omitempty"`
+	PITREnabled                      *bool              `json:"pitr_enabled,omitempty"`
+	StorageAutoscalingEnabled        *bool              `json:"storage_autoscaling_enabled,omitempty"`
+	MaxStorageGB                     *int64             `json:"max_storage_gb,omitempty"`
+	StorageTier                      *string            `json:"storage_tier,omitempty"`
+	ProvisionedIOPS                  *int64             `json:"provisioned_iops,omitempty"`
+	PubliclyAccessible               *bool              `json:"publicly_accessible,omitempty"`
+	ParameterGroupID                 *string            `json:"parameter_group_id,omitempty"`
+	PerformanceInsightsEnabled       *bool              `json:"performance_insights_enabled,omitempty"`
+	PerformanceInsightsRetentionDays *int64             `json:"performance_insights_retention_days,omitempty"`
+	AuditLoggingEnabled              *bool              `json:"audit_logging_enabled,omitempty"`
+	IAMAuthEnabled                   *bool              `json:"iam_auth_enabled,omitempty"`
+	BackupReplicationRegion          *string            `json:"backup_replication_region,omitempty"`
+	AutoPauseMinutes                 *int64             `json:"auto_pause_minutes,omitempty"`
+}
+
+// GetDatabaseCACertificate returns the PEM-encoded managed database root CA.
+func (c *Client) GetDatabaseCACertificate(ctx context.Context) (string, error) {
+	var resp struct {
+		CertificatePEM string `json:"certificate_pem"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/database-ca-certificate", nil, &resp); err != nil {
+		return "", fmt.Errorf("getting database CA certificate: %w", err)
+	}
+	return resp.CertificatePEM, nil
+}
+
+// UpdateDatabase updates a database's display name, deletion protection and/or tags.
+func (c *Client) UpdateDatabase(ctx context.Context, id string, req UpdateDatabaseRequest) (*Database, error) {
+	var db Database
+	if err := c.do(ctx, http.MethodPatch, databasePath(id), req, &db, replaySafe()); err != nil {
+		return nil, fmt.Errorf("updating database %s: %w", id, err)
+	}
+	return &db, nil
+}
+
+// ResizeDatabasePlan vertically scales a database to another active compute plan.
+// DatabasePoolingRequest turns a database's connection pooler on or off.
+// An empty PoolMode or a zero PoolSize leaves the server's default.
+type DatabasePoolingRequest struct {
+	Enabled  bool   `json:"enabled"`
+	PoolMode string `json:"pool_mode,omitempty"`
+	PoolSize int64  `json:"pool_size,omitempty"`
+}
+
+// ConfigureDatabasePooling sends a pooling change; follow the operation.
+func (c *Client) ConfigureDatabasePooling(ctx context.Context, id string, req DatabasePoolingRequest) (*OperationReference, error) {
+	var ref OperationReference
+	if err := c.do(ctx, http.MethodPut, databasePath(id)+"/pooling", req, &ref, replaySafe()); err != nil {
+		return nil, fmt.Errorf("configuring connection pooling on database %s: %w", id, err)
+	}
+	return &ref, nil
+}
+
+func (c *Client) ResizeDatabasePlan(ctx context.Context, id, planSlug string) (*OperationReference, error) {
+	var ref OperationReference
+	if err := c.do(ctx, http.MethodPost, databasePath(id)+"/resize", map[string]string{"plan_slug": planSlug}, &ref, replaySafe()); err != nil {
+		return nil, fmt.Errorf("resizing database %s to plan %q: %w", id, planSlug, err)
+	}
+	return &ref, nil
+}
+
+// DeleteDatabaseWithFinalSnapshot deletes a database, optionally retaining a named final snapshot.
+func (c *Client) DeleteDatabaseWithFinalSnapshot(ctx context.Context, id, finalSnapshotName string) (*OperationReference, error) {
+	p := databasePath(id)
+	if finalSnapshotName != "" {
+		p += "?final_snapshot_name=" + url.QueryEscape(finalSnapshotName)
+	}
+	var ref OperationReference
+	if err := c.do(ctx, http.MethodDelete, p, nil, &ref, replaySafe()); err != nil {
+		return nil, fmt.Errorf("deleting database %s: %w", id, err)
+	}
+	return &ref, nil
 }
 
 // databasePath escapes the id so a malformed value cannot alter the URL path.

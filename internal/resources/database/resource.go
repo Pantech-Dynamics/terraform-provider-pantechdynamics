@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
@@ -42,6 +43,10 @@ type databaseAPI interface {
 	GetDatabase(ctx context.Context, id string) (*client.Database, error)
 	ListDatabases(ctx context.Context) ([]client.Database, error)
 	DeleteDatabase(ctx context.Context, id string) (*client.OperationReference, error)
+	DeleteDatabaseWithFinalSnapshot(ctx context.Context, id, finalSnapshotName string) (*client.OperationReference, error)
+	UpdateDatabase(ctx context.Context, id string, req client.UpdateDatabaseRequest) (*client.Database, error)
+	ResizeDatabasePlan(ctx context.Context, id, planSlug string) (*client.OperationReference, error)
+	ConfigureDatabasePooling(ctx context.Context, id string, req client.DatabasePoolingRequest) (*client.OperationReference, error)
 	StartDatabase(ctx context.Context, id string) (*client.OperationReference, error)
 	StopDatabase(ctx context.Context, id string) (*client.OperationReference, error)
 	ReplaceDatabaseAccessRules(ctx context.Context, id string, cidrs []string) (*client.OperationReference, error)
@@ -78,6 +83,12 @@ func (r *Resource) Metadata(_ context.Context, req resource.MetadataRequest, res
 // Schema describes the attributes.
 func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	replace := []planmodifier.String{stringplanmodifier.RequiresReplace()}
+	// For a computed argument: left out of the configuration it is planned as
+	// unknown, which a plain RequiresReplace takes for a change, and so would
+	// destroy the database on any update at all.
+	replaceSet := []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured(), stringplanmodifier.UseStateForUnknown()}
+	replaceSetInt := []planmodifier.Int64{int64planmodifier.RequiresReplaceIfConfigured(), int64planmodifier.UseStateForUnknown()}
+	replaceSetBool := []planmodifier.Bool{boolplanmodifier.RequiresReplaceIfConfigured(), boolplanmodifier.UseStateForUnknown()}
 	keep := []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
 	resp.Schema = schema.Schema{
 		Description: "A managed PostgreSQL, MySQL or MariaDB database on its own VM, reachable only from private networks and the CIDRs in access_rules. Creating one places an order that is paid first, from account credit or the default card, like an instance of the same plan, so it costs money. An order not paid within one hour expires (failure_code payment_expired) and nothing is provisioned. " +
@@ -89,10 +100,9 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				PlanModifiers: keep,
 			},
 			"name": schema.StringAttribute{
-				Description:   "Name of the database, 1 to 255 characters, unique in the account. Changing it replaces the database.",
-				Required:      true,
-				PlanModifiers: replace,
-				Validators:    []validator.String{resourcekit.NameLength("database", 255)},
+				Description: "Name of the database, 1 to 255 characters, unique in the account. Can be updated in place.",
+				Required:    true,
+				Validators:  []validator.String{resourcekit.NameLength("database", 255)},
 			},
 			"engine": schema.StringAttribute{
 				Description:   "Database engine: \"postgresql\", \"mysql\" or \"mariadb\". See the pantechdynamics_database_engines data source. Changing it replaces the database.",
@@ -106,13 +116,8 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				PlanModifiers: replace,
 			},
 			"plan_slug": schema.StringAttribute{
-				Description: "Plan that sizes the database (vCPU, memory, and the plan's disk_gb as the data volume), from the pantechdynamics_plans data source. The database is billed as an instance of this plan with no public address. The API reports the plan only by id, so a change made outside Terraform is not detected, and after an import this holds no value and is not compared. Changing it replaces the database.",
+				Description: "Plan that sizes the database (vCPU, memory, and the plan's disk_gb as the data volume), from the pantechdynamics_plans data source. Changing it vertically resizes the database in place.",
 				Required:    true,
-				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIf(
-					replaceUnlessImported,
-					"Replaces the database when the plan changes, but not when the state holds none (after an import).",
-					"Replaces the database when the plan changes, but not when the state holds none (after an import).",
-				)},
 			},
 			"zone_id": schema.StringAttribute{
 				Description:   "Zone to create the database in, for example \"af-abj-2\" (a VPC zone, which needs subnet_id) or \"af-abj-1\" (a standard zone, which takes no subnet_id). See the pantechdynamics_regions data source. Changing it replaces the database.",
@@ -124,6 +129,257 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Optional:      true,
 				PlanModifiers: replace,
 				Validators:    []validator.String{resourcekit.IDPrefix("subnet", "snet_")},
+			},
+			"source_snapshot_id": schema.StringAttribute{
+				Description:   "Optional database snapshot id (snap_...) to restore the data volume from at creation. Changing it replaces the database.",
+				Optional:      true,
+				PlanModifiers: replace,
+				Validators:    []validator.String{resourcekit.IDPrefix("snapshot", "snap_")},
+			},
+			"final_snapshot_name": schema.StringAttribute{
+				Description: "Optional name for a retained final snapshot taken immediately before deleting the database.",
+				Optional:    true,
+			},
+			"tls_required": schema.BoolAttribute{
+				Description: "True when the database enforces verified TLS 1.2+ and refuses plaintext connections.",
+				Computed:    true,
+			},
+			"deletion_protection": schema.BoolAttribute{
+				Description: "When true, server-side deletion protection blocks deleting this database until set to false.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"tags": schema.MapAttribute{
+				Description: "Customer-defined key-value tags (at most 20 pairs). Updated in place.",
+				ElementType: types.StringType,
+				Optional:    true,
+				Computed:    true,
+			},
+			"maintenance_window_day": schema.Int64Attribute{
+				Description: "Preferred weekly maintenance day (0=Sunday .. 6=Saturday). Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"maintenance_window_hour_utc": schema.Int64Attribute{
+				Description: "Preferred weekly maintenance hour in UTC (0-23). Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"auto_minor_version_upgrade": schema.BoolAttribute{
+				Description: "Automatically apply minor engine and OS updates during the maintenance window. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"backup_window_hour_utc": schema.Int64Attribute{
+				Description: "Preferred daily automated backup hour in UTC (0-23). Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"backup_retention_days": schema.Int64Attribute{
+				Description: "Automated backup retention period in days (0-35). Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"pitr_enabled": schema.BoolAttribute{
+				Description: "Keep the transaction log so a new database can be made as this one was at any second in its restore window. Needs backup_retention_days of 1 or more; turning it off deletes the kept log. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"restore_from_database_id": schema.StringAttribute{
+				Description:   "Make this database a copy of another (db_...) as it was at restore_target_time. Set with restore_target_time, and the source's engine, version and zone_id. Changing it replaces the database.",
+				Optional:      true,
+				PlanModifiers: replace,
+			},
+			"restore_target_time": schema.StringAttribute{
+				Description:   "The second (RFC 3339) to copy restore_from_database_id at, inside its restore window. Changing it replaces the database.",
+				Optional:      true,
+				PlanModifiers: replace,
+			},
+			"earliest_restorable_time": schema.StringAttribute{
+				Description: "The earliest time (RFC 3339) a point-in-time copy of this database can be made at; null until the window opens.",
+				Computed:    true,
+			},
+			"latest_restorable_time": schema.StringAttribute{
+				Description: "The latest time (RFC 3339) a point-in-time copy of this database can be made at, usually 5 to 10 minutes behind now; null until the window opens.",
+				Computed:    true,
+			},
+			"encrypted": schema.BoolAttribute{
+				Description:   "Encrypt the data disk at rest, and so its snapshots and backups. Offered where the engine's `encryption_available` is true in `GET /public/v1/database-engines`. A read replica always follows its primary. Changing it replaces the database.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: replaceSetBool,
+			},
+			"kms_key_id": schema.StringAttribute{
+				Description:   "Your own encryption key (ek_..., see `pantechdynamics_database_encryption_key`) for the data disk. Needs `encrypted = true` and an enabled key. Left out, Pantech manages the key. A read replica and a database restored from a snapshot always use their source's key. Changing it replaces the database.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: replaceSet,
+			},
+			"initial_database_name": schema.StringAttribute{
+				Description:   "A database to create on the new server: a lowercase letter, then lowercase letters, digits or underscores, at most 63. PostgreSQL always has `defaultdb` too. Chosen at create; changing it replaces the database.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: replaceSet,
+			},
+			"charset": schema.StringAttribute{
+				Description:   "Character set of new databases on the server, on MySQL and MariaDB, for example `latin1` (default `utf8mb4`). PostgreSQL is always `UTF8`. Chosen at create; changing it replaces the database.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: replaceSet,
+			},
+			"collation": schema.StringAttribute{
+				Description:   "How text is sorted and compared by default: on MySQL and MariaDB a collation of the character set, for example `utf8mb4_unicode_ci`; on PostgreSQL `C.UTF-8` (the default), `C`, or a language such as `en-US`. Chosen at create; changing it replaces the database.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: replaceSet,
+			},
+			"timezone": schema.StringAttribute{
+				Description:   "Time zone sessions start in, for example `Africa/Lagos` (default `UTC`). Chosen at create; changing it replaces the database.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: replaceSet,
+			},
+			"primary_database_id": schema.StringAttribute{
+				Description:   "Set to a database's id (db_...) to make this database a read replica of it: a database of its own, with its own hostname, that copies the primary and then follows it, read only, on a different server. engine, version, zone_id and subnet_id must be the primary's; the admin login and password are the primary's, so do not set password_wo. It is billed like any database of its plan. A primary with read replicas cannot be deleted. Changing it replaces the database.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: replaceSet,
+			},
+			"replica_role": schema.StringAttribute{
+				Description: "`replica` for a read replica, else `standalone`.",
+				Computed:    true,
+			},
+			"replication_delay_seconds": schema.Int64Attribute{
+				Description:   "For a read replica: how many seconds after its primary it applies each change, up to 86400 (24 hours), so a mistake on the primary can be left out by promoting the replica in time. Changing it replaces the database.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: replaceSetInt,
+			},
+			"ha_enabled": schema.BoolAttribute{
+				Description:   "Keep a standby, a copy on another server host in the same zone, to fail over to. The standby is billed as a second database of the same plan. Not offered in zones with private networks, nor on a read replica. It protects against a server host failing, not the loss of a zone. Changing it replaces the database.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: replaceSetBool,
+			},
+			"standby_zone_id": schema.StringAttribute{
+				Description: "Zone of the standby (the database's own zone, on another server host), or null when the database has none.",
+				Computed:    true,
+			},
+			"pooling_enabled": schema.BoolAttribute{
+				Description: "Run a connection pooler on the database's server: PgBouncer on PostgreSQL (port 6432), ProxySQL on MySQL and MariaDB (port 6033), at the database's hostname, with the same logins and TLS. Turned on once the database is running, and updated in place. Billed while it runs: the database's vCPUs, at least 2, at USD 0.0165 per vCPU-hour.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"pool_mode": schema.StringAttribute{
+				Description: "Connection pooling mode: `transaction` (the default) or `session`. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+				Validators:  []validator.String{resourcekit.OneOf("transaction", "session")},
+			},
+			"pool_size": schema.Int64Attribute{
+				Description: "Server connections the pooler keeps per database and login, 1-500 (default 25). Updated in place.",
+				Optional:    true,
+				Computed:    true,
+				Validators:  []validator.Int64{resourcekit.IntBetween(1, 500)},
+			},
+			"pooled_port": schema.Int64Attribute{
+				Description: "The pooler's port while it runs, at the database's hostname; null while it does not.",
+				Computed:    true,
+			},
+			"pooled_hostname": schema.StringAttribute{
+				Description: "Always null: the pooler runs at the database's own hostname, on `pooled_port`.",
+				Computed:    true,
+			},
+			"storage_autoscaling_enabled": schema.BoolAttribute{
+				Description: "Automatically grow data volume as disk usage rises. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"max_storage_gb": schema.Int64Attribute{
+				Description: "Maximum storage cap in GB for autoscaling. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"storage_tier": schema.StringAttribute{
+				Description:   "`gp_ssd` (the default), or `provisioned_iops` together with provisioned_iops. Chosen at create; changing it replaces the database.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: replaceSet,
+				Validators:    []validator.String{resourcekit.OneOf("gp_ssd", "provisioned_iops")},
+			},
+			"provisioned_iops": schema.Int64Attribute{
+				Description:   "The data disk's IOPS with `storage_tier = \"provisioned_iops\"`: one of the amounts in `provisioned_iops` of the zone's storage in pantechdynamics_database_engines, which is empty where none are offered. IOPS above 3,000 are billed by the hour, also while the database is stopped. Chosen at create; changing it replaces the database.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: replaceSetInt,
+			},
+			"custom_port": schema.Int64Attribute{
+				Description:   "Port the engine listens on, 1024 to 65535 (default 5432 on PostgreSQL, 3306 on MySQL and MariaDB). 4444, 6032, 6033, 6070, 6432, 33060 and 33062 are used by the server itself and refused. Chosen at create; changing it replaces the database.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: replaceSetInt,
+				Validators:    []validator.Int64{resourcekit.IntBetween(1024, 65535)},
+			},
+			"publicly_accessible": schema.BoolAttribute{
+				Description: "Make a database in a VPC subnet reachable from the internet at `public_endpoint`, from the addresses its access rules allow. Its public address is billed by the hour while it is held, also while the database is stopped. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"public_endpoint": schema.StringAttribute{
+				Description: "The hostname to connect to from the internet, on the same port. Null while public access is off or being set up, which takes about a minute: the next refresh shows it.",
+				Computed:    true,
+			},
+			"private_link_enabled": schema.BoolAttribute{
+				Description: "Whether the database has had a private endpoint in another VPC. Read-only: add one with `pantechdynamics_database_private_endpoint`.",
+				Computed:    true,
+			},
+			"parameter_group_id": schema.StringAttribute{
+				Description: "Optional parameter group id (dbpg_...) attached to this database. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"parameter_group_status": schema.StringAttribute{
+				Description: "Whether the database runs the attached parameter group's current values: `pending` (applied within minutes of attaching or editing the group), `applied`, or `failed` (the database refused them and kept its previous values). Null without a group.",
+				Computed:    true,
+			},
+			"parameter_group_error": schema.StringAttribute{
+				Description: "Why the parameters were not applied when `parameter_group_status` is `failed`, for example `INVALID_PARAMETER`; otherwise null.",
+				Computed:    true,
+			},
+			"pending_reboot": schema.BoolAttribute{
+				Description: "True when static parameter changes require a reboot to take effect.",
+				Computed:    true,
+			},
+			"performance_insights_enabled": schema.BoolAttribute{
+				Description: "Record query insights. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"performance_insights_retention_days": schema.Int64Attribute{
+				Description: "How many days query insights are kept. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"audit_logging_enabled": schema.BoolAttribute{
+				Description: "Keep an audit log on the server: connections, schema and role changes on PostgreSQL; connections, schema, user and permission changes on MariaDB; every statement on MySQL, which slows a busy database. The last 1 GB or so is kept. Updated in place; on PostgreSQL a change takes effect at the next reboot (pending_reboot).",
+				Optional:    true,
+				Computed:    true,
+			},
+			"iam_auth_enabled": schema.BoolAttribute{
+				Description: "Allow 15-minute logins that act as one of the database's users (temporary logins, `POST /databases/{id}/iam-token`). Turning it off stops new ones; those already given out end on time. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"backup_replication_region": schema.StringAttribute{
+				Description: "Optional secondary region for cross-region backup replication. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"auto_pause_minutes": schema.Int64Attribute{
+				Description: "Pause the database after this many minutes with no connections, 15 to 10080; 0, the default, never does. A paused database is billed for storage only, and starts again by itself when someone connects: that first connection waits a few seconds. `desired_state` does not change. Not for a read replica or a database with a standby. Updated in place.",
+				Optional:    true,
+				Computed:    true,
+				Validators:  []validator.Int64{autoPauseValidator{}},
 			},
 			"admin_username": schema.StringAttribute{
 				Description:   "Admin login to connect with: 3 to 32 lowercase letters, digits or underscores, starting with a letter. Reserved names are refused: root, postgres, public, none, all, user, sys, system, replication, current_user, current_role and session_user, and any name starting with pg_, mysql, mariadb or pantech. Defaults to \"dbadmin\". It is not a superuser: on PostgreSQL and MySQL it can create further users and databases; on MariaDB it is the only login. Changing it replaces the database.",
@@ -183,8 +439,8 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Validators:  []validator.String{resourcekit.OneOf(client.DatabaseRunning, client.DatabaseStopped)},
 			},
 			"password_wo": schema.StringAttribute{
-				Description: "Admin password, 16 to 128 printable ASCII characters with no spaces, quotes or backslashes. Write-only: Terraform sends it to the API and never stores it in plan or state, and the API never returns it. Requires Terraform 1.11 or later. It is required because a password the API generates is returned only once and could not be kept out of state. Terraform cannot see a change to a write-only value: to change the password, change password_wo and increase password_wo_version together. Read it from a secret store or an ephemeral resource, not a literal.",
-				Required:    true,
+				Description: "Admin password, 16 to 128 printable ASCII characters with no spaces, quotes or backslashes. Write-only: Terraform sends it to the API and never stores it in plan or state, and the API never returns it. Requires Terraform 1.11 or later. It is required, except on a read replica (primary_database_id set), which signs in with its primary's password and must not set it: a password the API generates is returned only once and could not be kept out of state. Terraform cannot see a change to a write-only value: to change the password, change password_wo and increase password_wo_version together. Read it from a secret store or an ephemeral resource, not a literal.",
+				Optional:    true,
 				Sensitive:   true,
 				WriteOnly:   true,
 				Validators:  []validator.String{passwordValidator{}},
@@ -246,14 +502,6 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 	}
 }
 
-// replaceUnlessImported replaces the database when the plan slug differs from
-// the state, but not when the state holds none. The API reports plan_id, not
-// the slug, so an imported database has none in state, and replacing it for
-// that would destroy its data to fix a gap in our own state.
-func replaceUnlessImported(_ context.Context, req planmodifier.StringRequest, resp *stringplanmodifier.RequiresReplaceIfFuncResponse) {
-	resp.RequiresReplace = !req.StateValue.IsNull() && !req.ConfigValue.Equal(req.StateValue)
-}
-
 // Configure receives the API client built by the provider.
 func (r *Resource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
@@ -276,7 +524,7 @@ func (r *Resource) Create(ctx context.Context, req resource.CreateRequest, resp 
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	password, ok := configPassword(ctx, req.Config, &resp.Diagnostics)
+	password, ok := createPassword(ctx, req.Config, plan, &resp.Diagnostics)
 	if !ok {
 		return
 	}
@@ -324,6 +572,19 @@ func (r *Resource) Create(ctx context.Context, req resource.CreateRequest, resp 
 	if groups := knownSet(plan.SecurityGroupIDs); len(groups) > 0 {
 		if err := r.setSecurityGroups(ctx, id, groups); err != nil {
 			addUpdateError(&resp.Diagnostics, "Error attaching security groups to the new database", id, err)
+			return
+		}
+		r.refresh(ctx, plan, id, &resp.State, &resp.Diagnostics)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+	}
+	// Pooling needs the running database's certificate, so it is turned on
+	// once the database runs.
+	if plan.PoolingEnabled.ValueBool() {
+		if err := r.configurePooling(ctx, id, plan); err != nil {
+			addUpdateError(&resp.Diagnostics, "Error turning on connection pooling on the new database", id, err)
+			r.refresh(ctx, plan, id, &resp.State, &resp.Diagnostics)
 			return
 		}
 		r.refresh(ctx, plan, id, &resp.State, &resp.Diagnostics)
@@ -391,6 +652,125 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 	passwordChanged := !plan.PasswordWOVersion.IsNull() && !plan.PasswordWOVersion.Equal(state.PasswordWOVersion)
 	storageGrows := !plan.StorageGB.IsNull() && !plan.StorageGB.IsUnknown() &&
 		(state.StorageGB.IsNull() || plan.StorageGB.ValueInt64() > state.StorageGB.ValueInt64())
+	nameChanged := !plan.Name.IsUnknown() && !plan.Name.Equal(state.Name)
+	protectionChanged := !plan.DeletionProtection.IsUnknown() && !plan.DeletionProtection.Equal(state.DeletionProtection)
+	tagsChanged := !plan.Tags.IsUnknown() && !plan.Tags.Equal(state.Tags)
+	maintDayChanged := !plan.MaintenanceWindowDay.IsUnknown() && !plan.MaintenanceWindowDay.Equal(state.MaintenanceWindowDay)
+	maintHourChanged := !plan.MaintenanceWindowHourUTC.IsUnknown() && !plan.MaintenanceWindowHourUTC.Equal(state.MaintenanceWindowHourUTC)
+	autoMinorChanged := !plan.AutoMinorVersionUpgrade.IsUnknown() && !plan.AutoMinorVersionUpgrade.Equal(state.AutoMinorVersionUpgrade)
+	backupHourChanged := !plan.BackupWindowHourUTC.IsUnknown() && !plan.BackupWindowHourUTC.Equal(state.BackupWindowHourUTC)
+	backupRetChanged := !plan.BackupRetentionDays.IsUnknown() && !plan.BackupRetentionDays.Equal(state.BackupRetentionDays)
+	pitrChanged := !plan.PITREnabled.IsUnknown() && !plan.PITREnabled.Equal(state.PITREnabled)
+	autoscaleChanged := !plan.StorageAutoscalingEnabled.IsUnknown() && !plan.StorageAutoscalingEnabled.Equal(state.StorageAutoscalingEnabled)
+	maxStorageChanged := !plan.MaxStorageGB.IsUnknown() && !plan.MaxStorageGB.Equal(state.MaxStorageGB)
+	publicChanged := !plan.PubliclyAccessible.IsUnknown() && !plan.PubliclyAccessible.Equal(state.PubliclyAccessible)
+	paramGroupChanged := !plan.ParameterGroupID.IsUnknown() && !plan.ParameterGroupID.Equal(state.ParameterGroupID)
+	piChanged := !plan.PerformanceInsightsEnabled.IsUnknown() && !plan.PerformanceInsightsEnabled.Equal(state.PerformanceInsightsEnabled)
+	piRetChanged := !plan.PerformanceInsightsRetentionDays.IsUnknown() && !plan.PerformanceInsightsRetentionDays.Equal(state.PerformanceInsightsRetentionDays)
+	auditChanged := !plan.AuditLoggingEnabled.IsUnknown() && !plan.AuditLoggingEnabled.Equal(state.AuditLoggingEnabled)
+	iamChanged := !plan.IAMAuthEnabled.IsUnknown() && !plan.IAMAuthEnabled.Equal(state.IAMAuthEnabled)
+	drRegionChanged := !plan.BackupReplicationRegion.IsUnknown() && !plan.BackupReplicationRegion.Equal(state.BackupReplicationRegion)
+	autoPauseChanged := !plan.AutoPauseMinutes.IsUnknown() && !plan.AutoPauseMinutes.Equal(state.AutoPauseMinutes)
+	planChanged := !plan.PlanSlug.IsUnknown() && !state.PlanSlug.IsNull() && !plan.PlanSlug.Equal(state.PlanSlug)
+	poolingChanged := poolingDiffers(plan, state)
+
+	if nameChanged || protectionChanged || tagsChanged || maintDayChanged || maintHourChanged || autoMinorChanged || backupHourChanged || backupRetChanged || pitrChanged || autoscaleChanged || maxStorageChanged || publicChanged || paramGroupChanged || piChanged || piRetChanged || auditChanged || iamChanged || drRegionChanged || autoPauseChanged {
+		var upd client.UpdateDatabaseRequest
+		if nameChanged {
+			n := plan.Name.ValueString()
+			upd.Name = &n
+		}
+		if protectionChanged {
+			dp := plan.DeletionProtection.ValueBool()
+			upd.DeletionProtection = &dp
+		}
+		if tagsChanged {
+			t, diags := knownTags(ctx, plan.Tags)
+			resp.Diagnostics.Append(diags...)
+			if resp.Diagnostics.HasError() {
+				return
+			}
+			upd.Tags = &t
+		}
+		if maintDayChanged {
+			v := plan.MaintenanceWindowDay.ValueInt64()
+			upd.MaintenanceWindowDay = &v
+		}
+		if maintHourChanged {
+			v := plan.MaintenanceWindowHourUTC.ValueInt64()
+			upd.MaintenanceWindowHourUTC = &v
+		}
+		if autoMinorChanged {
+			v := plan.AutoMinorVersionUpgrade.ValueBool()
+			upd.AutoMinorVersionUpgrade = &v
+		}
+		if backupHourChanged {
+			v := plan.BackupWindowHourUTC.ValueInt64()
+			upd.BackupWindowHourUTC = &v
+		}
+		if backupRetChanged {
+			v := plan.BackupRetentionDays.ValueInt64()
+			upd.BackupRetentionDays = &v
+		}
+		if pitrChanged {
+			v := plan.PITREnabled.ValueBool()
+			upd.PITREnabled = &v
+		}
+		if autoscaleChanged {
+			v := plan.StorageAutoscalingEnabled.ValueBool()
+			upd.StorageAutoscalingEnabled = &v
+		}
+		if maxStorageChanged {
+			upd.MaxStorageGB = resourcekit.IntPtr(plan.MaxStorageGB)
+		}
+		if publicChanged {
+			v := plan.PubliclyAccessible.ValueBool()
+			upd.PubliclyAccessible = &v
+		}
+		if paramGroupChanged {
+			v := plan.ParameterGroupID.ValueString()
+			upd.ParameterGroupID = &v
+		}
+		if piChanged {
+			v := plan.PerformanceInsightsEnabled.ValueBool()
+			upd.PerformanceInsightsEnabled = &v
+		}
+		if piRetChanged {
+			upd.PerformanceInsightsRetentionDays = resourcekit.IntPtr(plan.PerformanceInsightsRetentionDays)
+		}
+		if auditChanged {
+			v := plan.AuditLoggingEnabled.ValueBool()
+			upd.AuditLoggingEnabled = &v
+		}
+		if iamChanged {
+			v := plan.IAMAuthEnabled.ValueBool()
+			upd.IAMAuthEnabled = &v
+		}
+		if drRegionChanged {
+			v := plan.BackupReplicationRegion.ValueString()
+			upd.BackupReplicationRegion = &v
+		}
+		if autoPauseChanged {
+			upd.AutoPauseMinutes = resourcekit.IntPtr(plan.AutoPauseMinutes)
+		}
+		if _, err := r.api.UpdateDatabase(ctx, id, upd); err != nil {
+			addUpdateError(&resp.Diagnostics, "Error updating database settings", id, err)
+			return
+		}
+	}
+	if planChanged {
+		ref, err := r.api.ResizeDatabasePlan(ctx, id, plan.PlanSlug.ValueString())
+		if err != nil {
+			addUpdateError(&resp.Diagnostics, "Error resizing the database plan", id, err)
+			r.refresh(ctx, state, id, &resp.State, &resp.Diagnostics)
+			return
+		}
+		if err := r.api.WaitForOperation(ctx, ref.OperationID, r.hasObservedState(id, state.ObservedState.ValueString())); err != nil {
+			addUpdateError(&resp.Diagnostics, "Error waiting for database resize", id, err)
+			r.refresh(ctx, state, id, &resp.State, &resp.Diagnostics)
+			return
+		}
+	}
 
 	var password string
 	if passwordChanged {
@@ -419,6 +799,17 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 	if storageGrows {
 		if err := r.resizeStorage(ctx, id, plan.StorageGB.ValueInt64()); err != nil {
 			addUpdateError(&resp.Diagnostics, "Error growing the database storage", id, err)
+			r.refresh(ctx, state, id, &resp.State, &resp.Diagnostics)
+			return
+		}
+	}
+	if poolingChanged {
+		if err := r.applyPower(ctx, id, client.DatabaseRunning); err != nil {
+			addUpdateError(&resp.Diagnostics, "Error starting the database to change its connection pooling", id, err)
+			return
+		}
+		if err := r.configurePooling(ctx, id, plan); err != nil {
+			addUpdateError(&resp.Diagnostics, "Error changing the database's connection pooling", id, err)
 			r.refresh(ctx, state, id, &resp.State, &resp.Diagnostics)
 			return
 		}
@@ -456,7 +847,15 @@ func (r *Resource) Delete(ctx context.Context, req resource.DeleteRequest, resp 
 	defer cancel()
 
 	id := state.ID.ValueString()
-	ref, err := r.api.DeleteDatabase(ctx, id)
+	var (
+		ref *client.OperationReference
+		err error
+	)
+	if fs := knownString(state.FinalSnapshotName); fs != "" {
+		ref, err = r.api.DeleteDatabaseWithFinalSnapshot(ctx, id, fs)
+	} else {
+		ref, err = r.api.DeleteDatabase(ctx, id)
+	}
 	if errors.Is(err, client.ErrNotFound) {
 		return
 	}
@@ -505,6 +904,25 @@ func configPassword(ctx context.Context, cfg tfsdk.Config, diags *diag.Diagnosti
 		return "", false
 	}
 	return pw.ValueString(), true
+}
+
+// createPassword is password_wo for a database, and nothing for a read
+// replica, which signs in with its primary's password: the API refuses one.
+func createPassword(ctx context.Context, cfg tfsdk.Config, plan model, diags *diag.Diagnostics) (string, bool) {
+	if plan.PrimaryDatabaseID.IsNull() || plan.PrimaryDatabaseID.IsUnknown() {
+		return configPassword(ctx, cfg, diags)
+	}
+	var pw types.String
+	diags.Append(cfg.GetAttribute(ctx, pathPassword, &pw)...)
+	if diags.HasError() {
+		return "", false
+	}
+	if !pw.IsNull() {
+		diags.AddAttributeError(pathPassword, "A read replica takes no password",
+			"A read replica signs in with its primary's admin login and password. Remove password_wo.")
+		return "", false
+	}
+	return "", true
 }
 
 // withTimeout applies the configured timeout, or fallback, to ctx.
