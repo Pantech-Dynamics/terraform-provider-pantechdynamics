@@ -107,7 +107,9 @@ func boolVal(v bool) tftypes.Value { return tftypes.NewValue(tftypes.Bool, v) }
 
 func TestPoolModeAndSizeAreValidated(t *testing.T) {
 	s := testSchema(t)
-	if len(s.Attributes["pool_mode"].(schema.StringAttribute).Validators) == 0 || len(s.Attributes["pool_size"].(schema.Int64Attribute).Validators) == 0 {
+	mode, okMode := s.Attributes["pool_mode"].(schema.StringAttribute)
+	size, okSize := s.Attributes["pool_size"].(schema.Int64Attribute)
+	if !okMode || !okSize || len(mode.Validators) == 0 || len(size.Validators) == 0 {
 		t.Fatal("pool_mode and pool_size must be validated at plan time")
 	}
 }

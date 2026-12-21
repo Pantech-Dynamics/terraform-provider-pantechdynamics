@@ -25,7 +25,10 @@ func planned(t *testing.T, state, config map[string]tftypes.Value) []string {
 		t.Fatal(err)
 	}
 	const name = "pantechdynamics_database"
-	typ := schemas.ResourceSchemas[name].ValueType().(tftypes.Object)
+	typ, ok := schemas.ResourceSchemas[name].ValueType().(tftypes.Object)
+	if !ok {
+		t.Fatal("the database schema is not an object")
+	}
 	computed := map[string]bool{}
 	for _, a := range schemas.ResourceSchemas[name].Block.Attributes {
 		computed[a.Name] = a.Computed

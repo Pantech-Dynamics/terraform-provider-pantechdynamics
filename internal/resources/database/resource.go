@@ -502,14 +502,6 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 	}
 }
 
-// replaceUnlessImported replaces the database when the plan slug differs from
-// the state, but not when the state holds none. The API reports plan_id, not
-// the slug, so an imported database has none in state, and replacing it for
-// that would destroy its data to fix a gap in our own state.
-func replaceUnlessImported(_ context.Context, req planmodifier.StringRequest, resp *stringplanmodifier.RequiresReplaceIfFuncResponse) {
-	resp.RequiresReplace = !req.StateValue.IsNull() && !req.ConfigValue.Equal(req.StateValue)
-}
-
 // Configure receives the API client built by the provider.
 func (r *Resource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
