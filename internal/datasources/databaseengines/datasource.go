@@ -42,14 +42,13 @@ type engineModel struct {
 }
 
 type storageModel struct {
-	ZoneID               types.String  `tfsdk:"zone_id"`
-	MinGB                types.Int64   `tfsdk:"min_gb"`
-	MinIsPlanDisk        types.Bool    `tfsdk:"min_is_plan_disk"`
-	MaxGB                types.Int64   `tfsdk:"max_gb"`
-	StepGB               types.Int64   `tfsdk:"step_gb"`
-	ProvisionedIOPS      []types.Int64 `tfsdk:"provisioned_iops"`
-	PricePerGBMonthMinor types.Int64   `tfsdk:"price_per_gb_month_minor"`
-	Currency             types.String  `tfsdk:"currency"`
+	ZoneID               types.String `tfsdk:"zone_id"`
+	MinGB                types.Int64  `tfsdk:"min_gb"`
+	MinIsPlanDisk        types.Bool   `tfsdk:"min_is_plan_disk"`
+	MaxGB                types.Int64  `tfsdk:"max_gb"`
+	StepGB               types.Int64  `tfsdk:"step_gb"`
+	PricePerGBMonthMinor types.Int64  `tfsdk:"price_per_gb_month_minor"`
+	Currency             types.String `tfsdk:"currency"`
 }
 
 type versionModel struct {
@@ -104,7 +103,6 @@ func storageAttributes() map[string]schema.Attribute {
 		"min_is_plan_disk":         schema.BoolAttribute{Computed: true, Description: "True when min_gb is 0, so the chosen plan's disk_gb is the minimum."},
 		"max_gb":                   schema.Int64Attribute{Computed: true, Description: "Largest data disk in GB."},
 		"step_gb":                  schema.Int64Attribute{Computed: true, Description: "Above the minimum, storage_gb must be a multiple of this."},
-		"provisioned_iops":         schema.ListAttribute{Computed: true, ElementType: types.Int64Type, Description: "The amounts provisioned_iops on pantechdynamics_database may be here. Empty when storage with provisioned IOPS is not offered."},
 		"price_per_gb_month_minor": schema.Int64Attribute{Computed: true, Description: "Price of one GB of data disk for a 730-hour month, in minor units of currency (kobo or cents). Null when the zone could not be priced."},
 		"currency":                 schema.StringAttribute{Computed: true, Description: "\"NGN\" or \"USD\". Null when not priced."},
 	}
@@ -161,14 +159,10 @@ func fromAPIResponse(engines []client.DatabaseEngine) model {
 func fromAPIStorage(options []client.DatabaseStorageOption) []storageModel {
 	out := make([]storageModel, 0, len(options))
 	for _, o := range options {
-		iops := make([]types.Int64, 0, len(o.ProvisionedIOPS))
-		for _, n := range o.ProvisionedIOPS {
-			iops = append(iops, types.Int64Value(n))
-		}
 		out = append(out, storageModel{
 			ZoneID: types.StringValue(o.ZoneID), MinGB: types.Int64Value(o.MinGB),
 			MinIsPlanDisk: types.BoolValue(o.MinIsPlanDisk), MaxGB: types.Int64Value(o.MaxGB),
-			StepGB: types.Int64Value(o.StepGB), ProvisionedIOPS: iops, PricePerGBMonthMinor: types.Int64PointerValue(o.PricePerGBMonthMinor),
+			StepGB: types.Int64Value(o.StepGB), PricePerGBMonthMinor: types.Int64PointerValue(o.PricePerGBMonthMinor),
 			Currency: types.StringPointerValue(o.Currency),
 		})
 	}
