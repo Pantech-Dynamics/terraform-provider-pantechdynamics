@@ -77,3 +77,18 @@ func TestReadError(t *testing.T) {
 		t.Fatal("want an error")
 	}
 }
+
+func TestValkeyEvictionPoliciesAreListed(t *testing.T) {
+	def := "noeviction"
+	m := fromAPIResponse([]client.DatabaseEngine{
+		{Engine: "valkey", Port: 6379, DefaultEvictionPolicy: &def, EvictionPolicies: []string{"noeviction", "allkeys-lru"}},
+		{Engine: "postgresql", Port: 5432},
+	})
+	v, pg := m.Engines[0], m.Engines[1]
+	if v.DefaultEvictionPolicy.ValueString() != "noeviction" || len(v.EvictionPolicies) != 2 || v.EvictionPolicies[1].ValueString() != "allkeys-lru" {
+		t.Errorf("valkey = %+v", v)
+	}
+	if !pg.DefaultEvictionPolicy.IsNull() || pg.EvictionPolicies == nil || len(pg.EvictionPolicies) != 0 {
+		t.Errorf("a SQL engine has no default and an empty list, not null: %+v", pg)
+	}
+}

@@ -53,6 +53,13 @@ type DatabaseStorageOption struct {
 	Currency             *string `json:"currency"`
 }
 
+// EngineValkey is Managed Valkey, an in-memory key-value store.
+const EngineValkey = "valkey"
+
+// EvictionPolicies are the eviction policies a Valkey database may use;
+// the first, noeviction, is the default.
+var EvictionPolicies = []string{"noeviction", "allkeys-lru", "volatile-lru", "allkeys-lfu", "volatile-lfu", "volatile-ttl"}
+
 // DatabaseEngine is an engine offered for new databases.
 type DatabaseEngine struct {
 	Engine      string                  `json:"engine"`

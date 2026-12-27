@@ -105,10 +105,11 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Validators:  []validator.String{resourcekit.NameLength("database", 255)},
 			},
 			"engine": schema.StringAttribute{
-				Description:   "Database engine: \"postgresql\", \"mysql\" or \"mariadb\". See the pantechdynamics_database_engines data source. Changing it replaces the database.",
+				Description: "Database engine: \"postgresql\", \"mysql\", \"mariadb\" or \"valkey\" (an in-memory key-value store that speaks the Redis protocol, for caches, sessions and job queues; offered where Managed Valkey is enabled for your organization). " +
+					"See the pantechdynamics_database_engines data source. Features of the SQL engines (pooling, extensions, logical databases, users, replicas and so on) are refused on valkey with ENGINE_FEATURE_UNSUPPORTED. Changing it replaces the database.",
 				Required:      true,
 				PlanModifiers: replace,
-				Validators:    []validator.String{resourcekit.OneOf(client.EnginePostgreSQL, client.EngineMySQL, client.EngineMariaDB)},
+				Validators:    []validator.String{resourcekit.OneOf(client.EnginePostgreSQL, client.EngineMySQL, client.EngineMariaDB, client.EngineValkey)},
 			},
 			"version": schema.StringAttribute{
 				Description:   "Engine version line, for example \"18\", from the pantechdynamics_database_engines data source. Changing it replaces the database.",
@@ -367,6 +368,19 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Optional:    true,
 				Computed:    true,
 				Validators:  []validator.Int64{autoPauseValidator{}},
+			},
+			"eviction_policy": schema.StringAttribute{
+				Description: "Valkey only: what happens when the data reaches the plan's memory limit. \"noeviction\" (the default) refuses writes with an out-of-memory error and keeps every key: choose it for job queues (such as BullMQ) and anything you cannot lose. " +
+					"The others remove keys to make room: \"allkeys-lru\" (least recently used, the usual choice for a cache), \"allkeys-lfu\" (least frequently used), \"volatile-lru\", \"volatile-lfu\" and \"volatile-ttl\" (only keys with an expiry). " +
+					"Updated in place; the server applies a change within about 10 minutes. Refused for the SQL engines.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				Validators:    []validator.String{resourcekit.OneOf(client.EvictionPolicies...)},
+			},
+			"connection_uri": schema.StringAttribute{
+				Description: "Valkey only: the TLS connection URI, rediss://<admin_username>@<hostname>:<port>/0, without the password. Put the password after the user name (rediss://user:password@...) in your application's secret store, not in code, and verify the server with pantechdynamics_database_ca_certificate. Null for the SQL engines and before the database has a hostname.",
+				Computed:    true,
 			},
 			"admin_username": schema.StringAttribute{
 				Description:   "Admin login to connect with: 3 to 32 lowercase letters, digits or underscores, starting with a letter. Reserved names are refused: root, postgres, public, none, all, user, sys, system, replication, current_user, current_role and session_user, and any name starting with pg_, mysql, mariadb or pantech. Defaults to \"dbadmin\". It is not a superuser: on PostgreSQL and MySQL it can create further users and databases; on MariaDB it is the only login. Changing it replaces the database.",
@@ -658,10 +672,11 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 	iamChanged := !plan.IAMAuthEnabled.IsUnknown() && !plan.IAMAuthEnabled.Equal(state.IAMAuthEnabled)
 	drRegionChanged := !plan.BackupReplicationRegion.IsUnknown() && !plan.BackupReplicationRegion.Equal(state.BackupReplicationRegion)
 	autoPauseChanged := !plan.AutoPauseMinutes.IsUnknown() && !plan.AutoPauseMinutes.Equal(state.AutoPauseMinutes)
+	evictionChanged := !plan.EvictionPolicy.IsUnknown() && !plan.EvictionPolicy.IsNull() && !plan.EvictionPolicy.Equal(state.EvictionPolicy)
 	planChanged := !plan.PlanSlug.IsUnknown() && !state.PlanSlug.IsNull() && !plan.PlanSlug.Equal(state.PlanSlug)
 	poolingChanged := poolingDiffers(plan, state)
 
-	if nameChanged || protectionChanged || tagsChanged || maintDayChanged || maintHourChanged || autoMinorChanged || backupHourChanged || backupRetChanged || pitrChanged || autoscaleChanged || maxStorageChanged || publicChanged || paramGroupChanged || piChanged || piRetChanged || auditChanged || iamChanged || drRegionChanged || autoPauseChanged {
+	if nameChanged || protectionChanged || tagsChanged || maintDayChanged || maintHourChanged || autoMinorChanged || backupHourChanged || backupRetChanged || pitrChanged || autoscaleChanged || maxStorageChanged || publicChanged || paramGroupChanged || piChanged || piRetChanged || auditChanged || iamChanged || drRegionChanged || autoPauseChanged || evictionChanged {
 		var upd client.UpdateDatabaseRequest
 		if nameChanged {
 			n := plan.Name.ValueString()
@@ -739,6 +754,10 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 		}
 		if autoPauseChanged {
 			upd.AutoPauseMinutes = resourcekit.IntPtr(plan.AutoPauseMinutes)
+		}
+		if evictionChanged {
+			v := plan.EvictionPolicy.ValueString()
+			upd.EvictionPolicy = &v
 		}
 		if _, err := r.api.UpdateDatabase(ctx, id, upd); err != nil {
 			addUpdateError(&resp.Diagnostics, "Error updating database settings", id, err)

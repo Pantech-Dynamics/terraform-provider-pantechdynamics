@@ -15,7 +15,7 @@ import (
 // access rule fields have different names from the schema's.
 func attributeFor(field string) (path.Path, bool) {
 	switch field {
-	case "name", "engine", "version", "plan_slug", "zone_id", "subnet_id", "admin_username", "access_rules", "storage_gb":
+	case "name", "engine", "version", "plan_slug", "zone_id", "subnet_id", "admin_username", "access_rules", "storage_gb", "eviction_policy":
 		return path.Root(field), true
 	case "password":
 		return pathPassword, true

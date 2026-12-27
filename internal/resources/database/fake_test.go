@@ -80,6 +80,15 @@ func (f *fakeAPI) CreateDatabase(_ context.Context, req client.CreateDatabaseReq
 	if req.SubnetID != "" {
 		f.dbs[len(f.dbs)-1].SubnetID = ptr(req.SubnetID)
 	}
+	if req.Engine == client.EngineValkey {
+		policy := req.EvictionPolicy
+		if policy == "" {
+			policy = "noeviction"
+		}
+		db := &f.dbs[len(f.dbs)-1]
+		db.Port, db.EvictionPolicy = 6379, ptr(policy)
+		db.ConnectionURI = ptr("rediss://" + admin + "@" + *db.Hostname + ":6379/0")
+	}
 	return &client.DatabaseOrderReference{OrderID: "ord_" + id, DatabaseID: id, Status: client.OrderAwaitingPayment, AdminUsername: admin}, nil
 }
 
@@ -170,6 +179,9 @@ func (f *fakeAPI) UpdateDatabase(_ context.Context, id string, req client.Update
 	}
 	if req.Tags != nil {
 		db.Tags = *req.Tags
+	}
+	if req.EvictionPolicy != nil {
+		db.EvictionPolicy = req.EvictionPolicy
 	}
 	cp := *db
 	return &cp, nil
