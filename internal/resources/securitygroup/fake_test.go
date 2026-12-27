@@ -43,7 +43,7 @@ func (f *fakeAPI) CreateSecurityGroup(_ context.Context, req client.CreateSecuri
 	f.nextID++
 	id := fmt.Sprintf("sg_%d", f.nextID)
 	f.groups = append(f.groups, client.SecurityGroup{
-		ID: id, Name: req.Name, Rules: req.Rules, DesiredState: "present", ObservedState: "active", CreatedAt: now(), UpdatedAt: now(),
+		ID: id, Name: req.Name, Rules: expand(req.Rules), DesiredState: "present", ObservedState: "active", CreatedAt: now(), UpdatedAt: now(),
 	})
 	return &client.OperationReference{OperationID: "op_" + id, ResourceID: id, Status: client.OperationSubmitting}, nil
 }
@@ -76,7 +76,7 @@ func (f *fakeAPI) ReplaceSecurityGroupRules(_ context.Context, id string, rules 
 	}
 	for i := range f.groups {
 		if f.groups[i].ID == id {
-			f.groups[i].Rules = rules
+			f.groups[i].Rules = expand(rules)
 		}
 	}
 	return &client.OperationReference{OperationID: "op_put", ResourceID: id}, nil
@@ -114,4 +114,22 @@ func (f *fakeAPI) WaitForOperation(ctx context.Context, _ string, done client.Do
 		return errors.New("operation never finished and the done check did not pass")
 	}
 	return nil
+}
+
+// expand stores a source_preset rule the way the API does: one rule per
+// range of the preset, each still naming the preset.
+func expand(rules []client.SecurityGroupRule) []client.SecurityGroupRule {
+	var out []client.SecurityGroupRule
+	for _, r := range rules {
+		if r.SourcePreset == nil || r.CIDR != "" {
+			out = append(out, r)
+			continue
+		}
+		for _, cidr := range []string{"173.245.48.0/20", "103.21.244.0/22", "104.16.0.0/13"} {
+			e := r
+			e.CIDR = cidr
+			out = append(out, e)
+		}
+	}
+	return out
 }

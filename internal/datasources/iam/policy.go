@@ -51,8 +51,8 @@ func (d *PolicyDataSource) Metadata(_ context.Context, req datasource.MetadataRe
 // Schema describes the attributes.
 func (d *PolicyDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Looks up one access policy by id or name: one of your organization's, or a Pantech-managed one such as pol_pantech_developer or pol_pantech_read_only, " +
-			"for example to attach it with pantechdynamics_access_policy_attachment or to reuse its statements.",
+		Description: "Looks up one access policy by id or name: one of your organization's, or a Pantech-managed one such as pol_pantech_developer, pol_pantech_read_only, pol_pantech_tunnel_manager (tunnels, their domains and credentials), " +
+			"pol_pantech_registry_admin (the container registry), pol_pantech_webhook_manager (webhooks) or pol_pantech_deny_delete (denies every destructive action), for example to attach it with pantechdynamics_access_policy_attachment or to reuse its statements.",
 		Attributes: map[string]schema.Attribute{
 			"id":          schema.StringAttribute{Optional: true, Computed: true, Description: "Id of the policy, such as pol_01JD... or pol_pantech_developer. Set exactly one of id and name."},
 			"name":        schema.StringAttribute{Optional: true, Computed: true, Description: "Name of the policy. It must match exactly; names are unique. Set exactly one of id and name."},

@@ -3,12 +3,12 @@
 page_title: "pantechdynamics_load_balancer Resource - pantechdynamics"
 subcategory: ""
 description: |-
-  Spreads one port across instances, as plain TCP or, on an appliance, as HTTPS with a Certificate Manager certificate. There are two kinds. A vpc_native load balancer (VPC zone, no extra fee) uses one port of a load_balancer public IP and targets instances in one subnet of its network; one public IP can carry several, one per public port, and the subnet's firewall must also allow private_port, with a pantechdynamics_firewall_rule. An appliance load balancer (standard zone) is a managed load balancer VM with its own public address, billed as that VM; it targets instances in its zone, whose security groups must allow private_port. The name, algorithm, targets and the https settings (certificate_id, tls_policy, redirect_http) change in place; changing the kind, zone, public IP, subnet, protocol, ports or cidr_list replaces the load balancer.
+  Spreads one port across instances, as plain TCP or, on an appliance, as HTTPS with a Certificate Manager certificate. There are two kinds. A vpc_native load balancer (VPC zone, no extra fee) uses one port of a load_balancer public IP and targets instances in one subnet of its network; one public IP can carry several, one per public port, and the subnet's firewall must also allow private_port, with a pantechdynamics_firewall_rule. An appliance load balancer (standard zone) is a managed load balancer VM with its own public address, billed as that VM; it targets instances in its zone, whose security groups must allow private_port. The name, algorithm, targets and the https settings (certificate_id, tls_policy, redirect_http) change in place; changing the kind, zone, public IP, subnet, protocol, ports or cidr_list replaces the load balancer. An https appliance load balancer can also protect your site: a web application firewall (waf), rate limits (rate_limit), IP allow and deny lists, country rules (geo), trusted proxies such as Cloudflare (trusted_proxies) and managed source ranges (cidr_presets), all changed in place. The WAF needs a load balancer built for it, so add the waf block when you create the load balancer. Manage these settings either here or in the console, not both: Terraform puts back what its configuration says.
 ---
 
 # pantechdynamics_load_balancer (Resource)
 
-Spreads one port across instances, as plain TCP or, on an appliance, as HTTPS with a Certificate Manager certificate. There are two kinds. A vpc_native load balancer (VPC zone, no extra fee) uses one port of a load_balancer public IP and targets instances in one subnet of its network; one public IP can carry several, one per public port, and the subnet's firewall must also allow private_port, with a pantechdynamics_firewall_rule. An appliance load balancer (standard zone) is a managed load balancer VM with its own public address, billed as that VM; it targets instances in its zone, whose security groups must allow private_port. The name, algorithm, targets and the https settings (certificate_id, tls_policy, redirect_http) change in place; changing the kind, zone, public IP, subnet, protocol, ports or cidr_list replaces the load balancer.
+Spreads one port across instances, as plain TCP or, on an appliance, as HTTPS with a Certificate Manager certificate. There are two kinds. A vpc_native load balancer (VPC zone, no extra fee) uses one port of a load_balancer public IP and targets instances in one subnet of its network; one public IP can carry several, one per public port, and the subnet's firewall must also allow private_port, with a pantechdynamics_firewall_rule. An appliance load balancer (standard zone) is a managed load balancer VM with its own public address, billed as that VM; it targets instances in its zone, whose security groups must allow private_port. The name, algorithm, targets and the https settings (certificate_id, tls_policy, redirect_http) change in place; changing the kind, zone, public IP, subnet, protocol, ports or cidr_list replaces the load balancer. An https appliance load balancer can also protect your site: a web application firewall (waf), rate limits (rate_limit), IP allow and deny lists, country rules (geo), trusted proxies such as Cloudflare (trusted_proxies) and managed source ranges (cidr_presets), all changed in place. The WAF needs a load balancer built for it, so add the waf block when you create the load balancer. Manage these settings either here or in the console, not both: Terraform puts back what its configuration says.
 
 ## Example Usage
 
@@ -125,6 +125,71 @@ output "shop_url" {
 output "shop_address" {
   value = pantechdynamics_load_balancer.shop.public_ip_address
 }
+
+# Protect an HTTPS site with the web application firewall, rate limits and IP
+# rules. The WAF needs a load balancer built for it, so add the waf block when
+# you create the load balancer: turning it on later is refused at plan time.
+# Start in "detect" mode, read the WAF events in the console, add exclusions for
+# false positives, then switch to "block". The WAF (and country rules) is billed
+# per hour while it is on; rate limits, IP lists and trusted proxies are free.
+resource "pantechdynamics_load_balancer" "protected" {
+  name           = "shop-protected"
+  zone_id        = "af-abj-1"
+  protocol       = "https"
+  public_port    = 443
+  certificate_id = pantechdynamics_certificate.shop.id
+  instance_ids   = pantechdynamics_instance.app[*].id
+
+  waf {
+    mode     = "detect" # then "block"
+    paranoia = 1
+
+    # A false positive on the CMS editor: switch two rules off there only.
+    exclusion {
+      path_prefix = "/wp-admin/"
+      rule_ids    = [942190, 941100]
+    }
+  }
+
+  # At most 10 logins a minute from one address.
+  rate_limit {
+    path_prefix    = "/login"
+    requests       = 10
+    window_seconds = 60
+  }
+
+  ip_allow = ["203.0.113.0/24"]   # your office: never rate limited
+  ip_deny  = ["198.51.100.23/32"] # always refused
+
+  geo {
+    block_countries = ["KP"]
+  }
+}
+
+# Behind Cloudflare: read the visitor's address from CF-Connecting-IP, and let
+# only Cloudflare connect at all.
+resource "pantechdynamics_load_balancer" "behind_cloudflare" {
+  name           = "shop-cf"
+  zone_id        = "af-abj-1"
+  protocol       = "https"
+  public_port    = 443
+  certificate_id = pantechdynamics_certificate.shop.id
+  instance_ids   = pantechdynamics_instance.app[*].id
+
+  trusted_proxies {
+    preset = "cloudflare"
+  }
+  cidr_presets = ["cloudflare"]
+
+  rate_limit {
+    requests       = 300
+    window_seconds = 60
+  }
+}
+
+output "waf_state" {
+  value = pantechdynamics_load_balancer.protected.waf_status.state
+}
 ```
 
 <!-- schema generated by tfplugindocs -->
@@ -140,19 +205,27 @@ output "shop_address" {
 - `algorithm` (String) How connections are spread: "roundrobin" (the default) takes turns, "leastconn" picks the target with the fewest connections, "source" keeps a client on one target. Changes in place.
 - `certificate_id` (String) https only, and required there: the pantechdynamics_certificate (or pantechdynamics_certificate_import) the listener serves; it must be issued. Renewals reach the load balancer by themselves. While it is used, the certificate cannot be deleted. Changes in place.
 - `cidr_list` (Set of String) Source addresses allowed to connect, as at most 20 IPv4 CIDRs. Empty (the default) allows any source. Changing it replaces the load balancer.
+- `cidr_presets` (Set of String) https appliance only: managed address lists added to cidr_list (which addresses may connect at all) and to the appliance's firewall, kept current by the platform. "cloudflare" lets only Cloudflare connect: use it with trusted_proxies { preset = "cloudflare" } when your site is behind Cloudflare, so nobody can bypass Cloudflare by calling the load balancer's address directly. Free. Changed in place.
+- `geo` (Block, Optional) https appliance only, with the WAF on: refuse visitors by country (403, reason country_blocked). Set block_countries or allow_countries, not both. Part of the WAF add-on. Changed in place. (see [below for nested schema](#nestedblock--geo))
 - `instance_ids` (Set of String) Ids of the instances to spread traffic across, at most 50: for vpc_native each in subnet_id, for an appliance each in zone_id. Empty (the default) means no targets yet. Changes in place: the set is the whole list of targets. An instance cannot be deleted while it is a target.
+- `ip_allow` (Set of String) https appliance only: visitor IPv4 addresses or ranges (at most 500), such as your office, that country rules and rate limits never refuse. They still go through the WAF. Changed in place.
+- `ip_deny` (Set of String) https appliance only: visitor IPv4 addresses or ranges (at most 500) that are always refused with 403 (reason ip_denied). Changed in place.
 - `kind` (String) "vpc_native" (a VPC zone: needs public_ip_id and subnet_id) or "appliance" (a standard zone: needs zone_id, and takes no public_ip_id or subnet_id). Left out, it is vpc_native when subnet_id is set and appliance when only zone_id is. Changing it replaces the load balancer.
 - `private_port` (Number) Port on each target, 1 to 65535. Defaults to public_port, or to 80 for https. Changing it replaces the load balancer.
 - `protocol` (String) The listener protocol: "tcp" (the default) passes traffic through unchanged; "https" (appliance only) ends TLS on the load balancer with certificate_id and speaks plain HTTP to the targets, adding X-Forwarded-For, X-Forwarded-Proto and X-Forwarded-Port. Changing it replaces the load balancer.
 - `public_ip_id` (String) vpc_native only, and required there: id of the public IP clients connect to. It must be active and have purpose load_balancer. Changing it replaces the load balancer.
+- `rate_limit` (Block List) https appliance only: limits requests from one visitor address (or address and path) over a sliding window, at most 10 blocks, such as 10 logins a minute on /login. Free. Changed in place. (see [below for nested schema](#nestedblock--rate_limit))
 - `redirect_http` (Boolean) https only: also answer port 80 on the same address, redirecting every request to HTTPS with a 301 (cidr_list applies to it too). Defaults to false; public_port cannot then be 80. Changes in place.
 - `subnet_id` (String) vpc_native only, and required there: id of a subnet in the public IP's network. Every target must be in it. Changing it replaces the load balancer.
 - `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 - `tls_policy` (String) https only: "modern" (the default: TLS 1.2 and 1.3 with forward-secret AEAD ciphers only) or "tls13" (TLS 1.3 only). Null for tcp. Changes in place.
+- `trusted_proxies` (Block, Optional) https appliance only: proxies in front of the load balancer, such as a CDN, whose header carries the real visitor address. Without it, rate limits, IP lists and country rules see the proxy's address. For a site behind Cloudflare, set preset = "cloudflare" (and cidr_presets = ["cloudflare"] so only Cloudflare can connect). Free. Changed in place. (see [below for nested schema](#nestedblock--trusted_proxies))
+- `waf` (Block, Optional) https appliance only: a web application firewall that inspects each request with an industry-standard core rule set (SQL injection, cross-site scripting, remote code execution and other common attacks). **The WAF needs a load balancer built for it, with at least 2 vCPUs: create the load balancer with this block (mode "detect" or "block") from the start.** Turning it on later for a load balancer created without it is refused at plan time; replace the load balancer instead. Start with mode = "detect", read the WAF events in the console, add exclusion blocks for false positives, then switch to "block". It is a paid add-on, billed per load balancer per hour while mode is not "off" (see pantechdynamics_rate_card). Changed in place. (see [below for nested schema](#nestedblock--waf))
 - `zone_id` (String) Zone of the load balancer, for example "af-abj-1". Required for an appliance. A vpc_native load balancer takes it from subnet_id, so leave it out there. Changing it replaces the load balancer.
 
 ### Read-Only
 
+- `appliance` (Attributes) The appliance VM's size, and whether it can run the WAF; null for a vpc_native load balancer. waf_capable is set when the load balancer is created with the WAF on and cannot change afterwards. (see [below for nested schema](#nestedatt--appliance))
 - `certificate_fingerprint_sha256` (String) SHA-256 of the certificate the load balancer serves now (lower-case hex), null until it serves one. It equals the certificate's fingerprint_sha256 once a renewal has reached the load balancer.
 - `created_at` (String) When the load balancer was created, in RFC 3339 UTC, to the second.
 - `id` (String) Identifier of the load balancer, starting with lb_.
@@ -160,6 +233,31 @@ output "shop_address" {
 - `observed_state` (String) State of the load balancer as the platform sees it, for example "active".
 - `public_ip_address` (String) The public IPv4 address clients connect to.
 - `updated_at` (String) When the load balancer was last changed, in RFC 3339 UTC, to the second.
+- `waf_status` (Attributes) Whether the WAF engine answers. (see [below for nested schema](#nestedatt--waf_status))
+
+<a id="nestedblock--geo"></a>
+### Nested Schema for `geo`
+
+Optional:
+
+- `allow_countries` (Set of String) ISO 3166-1 alpha-2 country codes (at most 60), such as "NG"; visitors from every other country are refused. Addresses in ip_allow are always let in.
+- `block_countries` (Set of String) ISO 3166-1 alpha-2 country codes (at most 60), such as "KP", whose visitors are refused.
+
+
+<a id="nestedblock--rate_limit"></a>
+### Nested Schema for `rate_limit`
+
+Required:
+
+- `requests` (Number) Requests allowed per window, 1 to 100000.
+- `window_seconds` (Number) The window, 1 to 3600 seconds.
+
+Optional:
+
+- `action` (String) "429" (the default) answers 429 with Retry-After, which well-behaved clients wait out; "deny" answers 403.
+- `key` (String) "ip" (the default) counts per visitor address; "ip_path" per address and path.
+- `path_prefix` (String) Only requests whose path starts with this, such as "/login". Left out, every path.
+
 
 <a id="nestedatt--timeouts"></a>
 ### Nested Schema for `timeouts`
@@ -169,6 +267,58 @@ Optional:
 - `create` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
 - `delete` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours). Setting a timeout for a Delete operation is only applicable if changes are saved into state before the destroy operation occurs.
 - `update` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+
+
+<a id="nestedblock--trusted_proxies"></a>
+### Nested Schema for `trusted_proxies`
+
+Optional:
+
+- `cidrs` (Set of String) Your own proxies' IPv4 addresses or ranges (at most 20).
+- `header` (String) The header the visitor's address is in: "CF-Connecting-IP", "X-Forwarded-For" (its last value, the one your proxy appended), "X-Real-IP" or "True-Client-IP". Left out, the preset's header.
+- `preset` (String) "cloudflare" trusts Cloudflare's address ranges, kept current, with the CF-Connecting-IP header by default; "none" (the default) trusts only cidrs.
+
+
+<a id="nestedblock--waf"></a>
+### Nested Schema for `waf`
+
+Optional:
+
+- `body_inspect_limit_kb` (Number) How much of a request body is inspected, 1 to 64 KiB (default 16). A larger body has its headers and URL inspected. Binary and media bodies are never parsed.
+- `disabled_rule_ids` (Set of Number) Rules switched off everywhere (at most 100), such as 942190. Prefer an exclusion for one path.
+- `exclusion` (Block List) Rules switched off for paths starting with a prefix (at most 50): the fix for a false positive on one part of your site, such as a CMS editor. (see [below for nested schema](#nestedblock--waf--exclusion))
+- `fail_closed` (Boolean) In block mode, answer 503 when the WAF engine does not answer. The default, false, lets requests through uninspected (and Pantech is alerted), which keeps your site up.
+- `mode` (String) "off", "detect" (match and record, never refuse; the safe first step) or "block" (refuse a flagged request with 403, reason waf_blocked).
+- `paranoia` (Number) The rule set's paranoia level, 1 (the default) to 4. Higher levels catch more and also flag more ordinary traffic: try a new level in detect mode first.
+
+<a id="nestedblock--waf--exclusion"></a>
+### Nested Schema for `waf.exclusion`
+
+Required:
+
+- `path_prefix` (String) Starts with /, at most 128 characters of letters, digits and -._~/%:@!$&()*+,;=, such as "/wp-admin/".
+- `rule_ids` (Set of Number) The rules switched off under the prefix (1 to 50).
+
+
+
+<a id="nestedatt--appliance"></a>
+### Nested Schema for `appliance`
+
+Read-Only:
+
+- `memory_mb` (Number) Memory of the appliance, in MB.
+- `vcpu` (Number) vCPUs of the appliance.
+- `waf_capable` (Boolean) Whether it is built for the WAF (with at least 2 vCPUs).
+
+
+<a id="nestedatt--waf_status"></a>
+### Nested Schema for `waf_status`
+
+Read-Only:
+
+- `engine_down_since` (String) Since when the engine has not answered, or null.
+- `reported_at` (String) When the engine last reported, or null.
+- `state` (String) "off"; "pending" until the engine is first seen; "active"; or "degraded" while it does not answer (requests then pass uninspected unless fail_closed is set).
 
 ## Import
 

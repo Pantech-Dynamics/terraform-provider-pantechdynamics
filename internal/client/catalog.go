@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"time"
 )
 
 // Placement kinds accepted by the plans filter and reported by regions.
@@ -56,6 +57,20 @@ type Image struct {
 	// image the agent runs on that does not offer one. An older API does not
 	// send them; the agent's zones were the dynamic IP's then.
 	DynamicIPZones []string `json:"dynamic_ip_zones"`
+
+	// The fields below describe a custom image (Visibility "private",
+	// Owner "org"); they are null or empty for a catalogue image. An older
+	// API sends none of them, which reads as a catalogue image.
+	Visibility       string     `json:"visibility"`
+	Owner            *string    `json:"owner"`
+	Description      *string    `json:"description"`
+	Status           *string    `json:"status"`
+	SizeBytes        *int64     `json:"size_bytes"`
+	MinDiskGB        *int64     `json:"min_disk_gb"`
+	SourceInstanceID *string    `json:"source_instance_id"`
+	SourceSnapshotID *string    `json:"source_snapshot_id"`
+	SourceImageID    *string    `json:"source_image_id"`
+	CreatedAt        *time.Time `json:"created_at"`
 }
 
 // DynamicIPZoneList is where dynamic_ip can be set at creation.
@@ -106,6 +121,9 @@ type DiskOffering struct {
 	StorageType      string `json:"storage_type"`
 	Currency         string `json:"currency"`
 	HourlyPriceMinor int64  `json:"hourly_price_minor"`
+	// MonthlyPriceMinor is a 730-hour month: for the whole volume, or per GB
+	// for a customized offering.
+	MonthlyPriceMinor int64 `json:"monthly_price_minor"`
 }
 
 // ListPlans returns every plan. placement is "standard" or "vpc"; empty uses
@@ -140,9 +158,20 @@ func (c *Client) ListRegions(ctx context.Context) ([]Region, error) {
 	return regions, nil
 }
 
-// ListDiskOfferings returns every disk offering.
+// ListDiskOfferings returns every disk offering, priced in the
+// organization's currency.
 func (c *Client) ListDiskOfferings(ctx context.Context) ([]DiskOffering, error) {
-	offerings, err := listAll[DiskOffering](ctx, c, "/disk-offerings")
+	return c.ListDiskOfferingsInCurrency(ctx, "")
+}
+
+// ListDiskOfferingsInCurrency returns every disk offering priced in currency
+// ("NGN" or "USD"); empty uses the organization's currency.
+func (c *Client) ListDiskOfferingsInCurrency(ctx context.Context, currency string) ([]DiskOffering, error) {
+	path := "/disk-offerings"
+	if currency != "" {
+		path += "?currency=" + url.QueryEscape(currency)
+	}
+	offerings, err := listAll[DiskOffering](ctx, c, path)
 	if err != nil {
 		return nil, fmt.Errorf("listing disk offerings: %w", err)
 	}

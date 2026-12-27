@@ -53,6 +53,13 @@ type DatabaseStorageOption struct {
 	Currency             *string `json:"currency"`
 }
 
+// EngineValkey is Managed Valkey, an in-memory key-value store.
+const EngineValkey = "valkey"
+
+// EvictionPolicies are the eviction policies a Valkey database may use;
+// the first, noeviction, is the default.
+var EvictionPolicies = []string{"noeviction", "allkeys-lru", "volatile-lru", "allkeys-lfu", "volatile-lfu", "volatile-ttl"}
+
 // DatabaseEngine is an engine offered for new databases.
 type DatabaseEngine struct {
 	Engine      string                  `json:"engine"`
@@ -60,6 +67,10 @@ type DatabaseEngine struct {
 	Port        int64                   `json:"port"`
 	Versions    []DatabaseEngineVersion `json:"versions"`
 	Storage     []DatabaseStorageOption `json:"storage"`
+	// DefaultEvictionPolicy and EvictionPolicies are Valkey's; nil and
+	// empty for the SQL engines.
+	DefaultEvictionPolicy *string  `json:"default_eviction_policy"`
+	EvictionPolicies      []string `json:"eviction_policies"`
 }
 
 // DatabaseAccessRule allows TCP to the engine's port from one IPv4 CIDR.
@@ -172,6 +183,11 @@ type Database struct {
 	IAMAuthEnabled                   bool                               `json:"iam_auth_enabled"`
 	BackupReplicationRegion          *string                            `json:"backup_replication_region"`
 	AutoPauseMinutes                 int64                              `json:"auto_pause_minutes"`
+	// EvictionPolicy is Valkey's eviction policy; nil for the SQL engines.
+	EvictionPolicy *string `json:"eviction_policy"`
+	// ConnectionURI is Valkey's rediss:// URI without the password; nil for
+	// the SQL engines and before the database has a hostname.
+	ConnectionURI *string `json:"connection_uri"`
 }
 
 // CreateDatabaseRequest orders a database. AccessRules nil means the zone's
@@ -213,6 +229,7 @@ type CreateDatabaseRequest struct {
 	StorageAutoscalingEnabled        *bool  `json:"storage_autoscaling_enabled,omitempty"`
 	MaxStorageGB                     *int64 `json:"max_storage_gb,omitempty"`
 	CustomPort                       *int64 `json:"custom_port,omitempty"`
+	EvictionPolicy                   string `json:"eviction_policy,omitempty"`
 	PubliclyAccessible               *bool  `json:"publicly_accessible,omitempty"`
 	ParameterGroupID                 string `json:"parameter_group_id,omitempty"`
 	PerformanceInsightsEnabled       *bool  `json:"performance_insights_enabled,omitempty"`
@@ -507,6 +524,7 @@ type UpdateDatabaseRequest struct {
 	IAMAuthEnabled                   *bool              `json:"iam_auth_enabled,omitempty"`
 	BackupReplicationRegion          *string            `json:"backup_replication_region,omitempty"`
 	AutoPauseMinutes                 *int64             `json:"auto_pause_minutes,omitempty"`
+	EvictionPolicy                   *string            `json:"eviction_policy,omitempty"`
 }
 
 // GetDatabaseCACertificate returns the PEM-encoded managed database root CA.

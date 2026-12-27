@@ -110,7 +110,7 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
 			},
 			"runtime": schema.StringAttribute{
-				Description: "The language and version: " + strings.Join(client.FunctionRuntimes, ", ") + ".",
+				Description: "The language and version: " + strings.Join(client.FunctionRuntimes, ", ") + ". go1.25 is deprecated: it still deploys, but use go1.27 for Go.",
 				Required:    true,
 				Validators:  []validator.String{resourcekit.OneOf(client.FunctionRuntimes...)},
 			},

@@ -58,6 +58,15 @@ func TestNewClient(t *testing.T) {
 			wantAttrs: []string{"api_key"},
 		},
 		{
+			name:      "plain http to a remote host",
+			cfg:       providerModel{BaseURL: types.StringValue("http://api.pantechdynamics.com/public/v1"), APIKey: types.StringValue("PAN_x")},
+			wantAttrs: []string{"base_url"},
+		},
+		{
+			name: "plain http to localhost",
+			cfg:  providerModel{BaseURL: types.StringValue("http://127.0.0.1:8080/public/v1"), APIKey: types.StringValue("PAN_x")},
+		},
+		{
 			name:      "invalid url",
 			cfg:       providerModel{BaseURL: types.StringValue("api.example.com"), APIKey: types.StringValue("PAN_x")},
 			wantAttrs: []string{"base_url"},
@@ -206,5 +215,25 @@ func TestRequestTimeoutReachesTheClient(t *testing.T) {
 	}
 	if _, err := long.ListSSHKeys(context.Background()); err != nil {
 		t.Errorf("request_timeout = 10s should succeed: %v", err)
+	}
+}
+
+func TestNewWithUserAgentKeepsOnlyAValidProduct(t *testing.T) {
+	product := func(f func() provider.Provider) string {
+		t.Helper()
+		p, ok := f().(*PantechDynamicsProvider)
+		if !ok || p.version != "1.0.0" {
+			t.Fatalf("provider %#v", f())
+		}
+		return p.userAgentProduct
+	}
+	if got := product(NewWithUserAgent("1.0.0", "pulumi-pantech/1.0.0")); got != "pulumi-pantech/1.0.0" {
+		t.Fatalf("product = %q", got)
+	}
+	if got := product(NewWithUserAgent("1.0.0", "x\r\nX-Evil: 1")); got != "" {
+		t.Fatalf("invalid product kept: %q", got)
+	}
+	if got := product(New("1.0.0")); got != "" {
+		t.Fatalf("New set a product: %q", got)
 	}
 }

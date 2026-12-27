@@ -3,12 +3,12 @@
 page_title: "pantechdynamics_instance Resource - pantechdynamics"
 subcategory: ""
 description: |-
-  A virtual machine. Creating one places an order that is paid from account credit or the default card, so it costs money. The name, power state, plan (bigger only) and security group can be changed in place, and a plan or security group change restarts the instance. Changing the image, SSH key, region or tags replaces the instance, which destroys its disk.
+  A virtual machine. Creating one places an order that is paid from account credit or the default card, so it costs money. The name, power state, plan (bigger only), SSH key and security group can be changed in place, and a plan, key or security group change restarts the instance. Changing the image, region, tags, user_data or app replaces the instance, which destroys its disk. It can start from a catalogue image (image_slug), one of your custom images (image_id), or a one-click app (app_slug), and run cloud-init user_data at its first boot.
 ---
 
 # pantechdynamics_instance (Resource)
 
-A virtual machine. Creating one places an order that is paid from account credit or the default card, so it costs money. The name, power state, plan (bigger only) and security group can be changed in place, and a plan or security group change restarts the instance. Changing the image, SSH key, region or tags replaces the instance, which destroys its disk.
+A virtual machine. Creating one places an order that is paid from account credit or the default card, so it costs money. The name, power state, plan (bigger only), SSH key and security group can be changed in place, and a plan, key or security group change restarts the instance. Changing the image, region, tags, user_data or app replaces the instance, which destroys its disk. It can start from a catalogue image (image_slug), one of your custom images (image_id), or a one-click app (app_slug), and run cloud-init user_data at its first boot.
 
 ## Example Usage
 
@@ -135,6 +135,91 @@ output "app_private_network_ip" {
 #   image_slug = "ubuntu-24-04-encrypted"
 #   ssh_key_id = pantechdynamics_ssh_key.admin.id
 # }
+
+# Cloud-init user data, run once at the first boot, after Pantech's own setup
+# (SSH key, hostname, agent). Keep it in its own file. It is sensitive: the API
+# never returns it, but Terraform keeps it in state, so fetch real secrets at
+# boot instead of writing them here. Changing it replaces the instance.
+#
+# cloud-init.yaml:
+#   #cloud-config
+#   packages: [nginx]
+#   runcmd:
+#     - systemctl enable --now nginx
+resource "pantechdynamics_instance" "web_init" {
+  name       = "web-init-1"
+  plan_slug  = "individual"
+  image_slug = "ubuntu-24-04"
+  ssh_key_id = pantechdynamics_ssh_key.admin.id
+  user_data  = file("${path.module}/cloud-init.yaml")
+}
+
+# Launch identical servers from your own custom image (pantechdynamics_image)
+# with image_id instead of image_slug. The plan's disk must be at least the
+# image's min_disk_gb, and the instance must be in the image's region.
+resource "pantechdynamics_instance" "from_image" {
+  count      = 2
+  name       = "golden-${count.index + 1}"
+  plan_slug  = "individual"
+  image_id   = pantechdynamics_image.golden.id
+  ssh_key_id = pantechdynamics_ssh_key.admin.id
+}
+
+# A one-click app, installed at the first boot on the app's own image (so no
+# image_slug). See pantechdynamics_apps for the slugs, minimum plans and ports.
+# For an app whose first visitor becomes the administrator, set
+# admin_access_cidr to your own public address: until you open the admin page,
+# only that address reaches it and SSH. The generated password of a
+# "preseeded" app is never read by Terraform; reveal it once in the console.
+resource "pantechdynamics_instance" "blog" {
+  name       = "blog-1"
+  plan_slug  = "individual"
+  app_slug   = "wordpress"
+  ssh_key_id = pantechdynamics_ssh_key.admin.id
+
+  app_settings = {
+    admin_access_cidr = "203.0.113.7"
+    domain            = "blog.example.com"
+  }
+}
+
+output "blog_url" {
+  value = pantechdynamics_instance.blog.app.url
+}
+
+# A one-click app in a VPC subnet. A subnet rule admits traffic to every server
+# in the subnet, not only the app's, so nothing is opened for the app and the
+# provider never adds subnet rules: app.required_subnet_rules lists what the app
+# needs, with present = false for the rules still missing. Safest is a subnet of
+# the app's own, as here; then add the missing rules yourself. To have Pantech
+# add exactly the missing rules instead, once you accept the subnet-wide effect,
+# run "pantech vm app subnet-rules <vm> --acknowledge-subnet-wide", or call
+# POST /public/v1/instances/{instance_id}/app/subnet-rules with
+# {"acknowledge_subnet_wide": true}. Rules added that way are removed with the
+# instance; rules you add here stay under Terraform.
+# resource "pantechdynamics_instance" "vpc_blog" {
+#   name       = "vpc-blog-1"
+#   plan_slug  = "individual"
+#   ssh_key_id = pantechdynamics_ssh_key.admin.id
+#   subnet_id  = pantechdynamics_subnet.vpc_blog.id
+#   app_slug   = "wordpress"
+#   app_settings = {
+#     admin_email = "ops@example.com"
+#     public_ip   = true # a static address, billed; it opens nothing by itself
+#   }
+# }
+#
+# resource "pantechdynamics_firewall_rule" "vpc_blog_https" {
+#   subnet_id  = pantechdynamics_subnet.vpc_blog.id
+#   number     = 5000
+#   protocol   = "tcp"
+#   port_start = 443
+#   cidr       = "0.0.0.0/0"
+# }
+#
+# output "vpc_blog_missing_subnet_rules" {
+#   value = [for r in coalesce(pantechdynamics_instance.vpc_blog.app.required_subnet_rules, []) : r if !r.present]
+# }
 ```
 
 <!-- schema generated by tfplugindocs -->
@@ -142,15 +227,18 @@ output "app_private_network_ip" {
 
 ### Required
 
-- `image_slug` (String) Operating system image to use, from the pantechdynamics_images data source. Changing it replaces the instance.
 - `name` (String) Name of the instance, which becomes its hostname: 1 to 63 letters, digits or hyphens, not starting or ending with a hyphen. Should be unique, because the API accepts a duplicate name and then fails the order. Can be changed in place.
 - `plan_slug` (String) Plan to use, from the pantechdynamics_plans data source. Changing it to a bigger plan resizes the instance in place: it is stopped, resized, which takes several minutes, and restarted, and the disk grows with the plan. Instances only grow, so a smaller plan is refused. To move to a smaller one, replace the instance with `terraform apply -replace`, which destroys its disk.
 
 ### Optional
 
+- `app_settings` (Attributes) Settings for app_slug, used once at the first boot. Which ones an app takes is in pantechdynamics_apps (admin_email_required, domain_supported). Changing them replaces the instance. (see [below for nested schema](#nestedatt--app_settings))
+- `app_slug` (String) A one-click app to install on the instance's first boot, such as "wordpress", from the pantechdynamics_apps data source. The app's own image is used, so leave image_slug out (or set it to the app's image_slug); image_id, user_data and encrypted = true cannot be used with it. The plan must meet the app's minimums. Outside a VPC, an instance created without security_group_id gets a firewall of its own that opens the app's ports, with SSH only from your address. In a VPC subnet nothing is opened for you: a subnet rule admits traffic to every server in the subnet, so the platform never changes subnet rules by itself; app.required_subnet_rules lists what the app needs. The app's generated administrator password is never read by Terraform, so it never enters the state: reveal it once in the console, the CLI or the API. Changing it replaces the instance, which destroys its disk. Available where one-click apps are enabled for your organization.
 - `desired_state` (String) Whether the instance should be "running" or "stopped". Defaults to "running". Changing it starts or stops the instance in place. A stopped instance is billed for storage only. The provider never asks for a state the instance is already in, because the API fails that operation and leaves the instance failed.
 - `dynamic_ip` (Attributes) Creation-time option that enables Dynamic IP (a rotating outbound public IPv4 address) as soon as the instance starts. Requires a standard instance (no subnet_id or network_id), an image whose dynamic_ip_zones (pantechdynamics_image) include the zone the instance goes to, and an explicit security_group_id whose inbound rules exclude the zone's private network. The upfront payment includes the schedule's surcharge: every_12_hours (+60%), daily (+50%), weekly (+40%), or monthly (+30%). Changing or removing this attribute replaces the instance. To manage Dynamic IP independently or change its schedule in place without replacing the instance, use the pantechdynamics_dynamic_ip resource instead, and do not manage Dynamic IP for the same instance in both places. (see [below for nested schema](#nestedatt--dynamic_ip))
 - `encrypted` (Boolean) Whether the instance's disk, snapshots and backups are encrypted at rest, with a key of its own. Set true to create the encrypted version of image_slug (refused with ENCRYPTION_NOT_SUPPORTED when the image has none available to you), or name an encrypted image (encrypted = true in pantechdynamics_images) directly. An encrypted instance needs outbound access to Pantech's key servers at every boot. Left out, the image decides. Changing it replaces the instance.
+- `image_id` (String) Instead of image_slug: an image's id, such as one of your custom images (cimg_..., from pantechdynamics_image). A custom image launches only in the region it was made in, needs a plan whose disk is at least its min_disk_gb, and keeps the minimums of the image it was made from. Cannot be set with image_slug or app_slug. Left out, it is read back from the instance: for an instance from a custom image that is the catalogue image it was made from, and custom_image_id names the custom image. Changing it replaces the instance.
+- `image_slug` (String) Operating system image to use, from the pantechdynamics_images data source, such as "ubuntu-24-04". Set exactly one of image_slug, image_id or app_slug (with app_slug, image_slug may also be set to the app's own image). Left out, it is read back from the instance. Changing it replaces the instance.
 - `network_id` (String) Id of the VPC network the instance is in. It follows from subnet_id, so it is normally left unset. Changing it replaces the instance.
 - `private_network` (Boolean) Whether the instance has a second network interface on its zone's private database network, so it can reach managed databases by their private address. Standard instances only (no subnet_id), in a zone that has the network. Changing it attaches or detaches the interface in place, without a restart, on a running or stopped instance. Omit it to leave the interface as it is. The instance's security group must let in nothing from the private network's range (private_network_cidr of the zone's standard placement in pantechdynamics_region, 10.250.0.0/20 in af-abj-1 today), including through 0.0.0.0/0 or ICMP rules, because a group applies to every interface: the API refuses the attach with SECURITY_GROUP_ALLOWS_PRIVATE_NETWORK and names the rules to narrow, and while attached it refuses rule changes and group changes that would let the range in. Inside the guest the interface stays down until configured: on Ubuntu add it to netplan with dhcp4: true and dhcp4-overrides {use-routes: false, use-dns: false}, then netplan apply.
 - `region` (String) Region to create the instance in, for example af-abj. Defaults to the platform's default region. Changing it replaces the instance.
@@ -159,10 +247,13 @@ output "app_private_network_ip" {
 - `subnet_id` (String) Id of the VPC subnet to place the instance in, from pantechdynamics_subnet. A VPC instance has only a private address: attach a pantechdynamics_public_ip to reach it from outside. It cannot use a security group, because the subnet's firewall rules apply instead. Omit it for a standard instance. Changing it replaces the instance.
 - `tags` (Map of String) Free-form key and value labels. Changing them replaces the instance.
 - `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
+- `user_data` (String, Sensitive) Cloud-init user data run once, on the instance's first boot: the text itself (not base64), at most 10 KiB, starting with #cloud-config, #! (a script), #cloud-boothook, ## template: jinja or Content-Type: multipart/mixed. Use file() or templatefile() to keep it in its own file. It runs after Pantech's own first-boot setup and adds to it: it never replaces the SSH key, hostname or agent setup. Not for Windows images, and not with app_slug. **It is sensitive:** the API keeps it encrypted only until the instance is set up, never logs it and never returns it, but Terraform keeps it in state, so treat the state as a secret and prefer fetching real secrets at boot over writing them here. Changing it replaces the instance, which destroys its disk, because user data runs only at the first boot. Because the API never returns it, a change made outside Terraform is noticed only through user_data_present.
 
 ### Read-Only
 
+- `app` (Attributes) The one-click app installed on the instance, read from the API; null for an instance without one. It never includes the administrator password. (see [below for nested schema](#nestedatt--app))
 - `created_at` (String) When the instance was created, in RFC 3339 UTC, to the second.
+- `custom_image_id` (String) The custom image (cimg_...) the instance was launched from, or null.
 - `deletion_protection` (Boolean) Whether deletion of the instance is refused. It is set by Pantech support, not through Terraform; while it is true, destroying the instance fails.
 - `id` (String) Identifier of the instance, starting with vm_.
 - `observed_state` (String) State of the instance as the platform sees it, for example "running".
@@ -170,7 +261,19 @@ output "app_private_network_ip" {
 - `private_network_ip` (String) Address of the private database network interface once attached, or null. Allow it on a pantechdynamics_database as a /32 in access_rules.
 - `public_ipv4` (String) Public IPv4 address, or null when the instance has none.
 - `updated_at` (String) When the instance was last changed, in RFC 3339 UTC, to the second.
+- `user_data_present` (Boolean) Whether the instance was created (or last rebuilt) with user data, as the API reports. If it turns false while user_data is set, the instance was rebuilt outside Terraform and the next plan replaces it.
 - `zone` (String) Zone the instance runs in, for example af-abj-1.
+
+<a id="nestedatt--app_settings"></a>
+### Nested Schema for `app_settings`
+
+Optional:
+
+- `admin_access_cidr` (String) For apps whose first visitor becomes the administrator: the public IPv4 address, or a /16 to /32 range, that may reach the admin page and SSH until you open the page. Left out, the address the API is called from is used. Set it when Terraform runs somewhere else (a CI runner) so only you can claim the app. Private and reserved ranges are refused.
+- `admin_email` (String) The administrator's email address, at most 254 characters. Required for an app whose admin_email_required is true.
+- `domain` (String) For apps with domain_supported: the host name the app is served at, such as "blog.example.com". Point its DNS at the instance yourself.
+- `public_ip` (Boolean) In a VPC subnet only: give the instance a static public address once it runs. The address is billed as a static IP. It opens nothing by itself: the subnet's firewall must admit the app's ports (see app.required_subnet_rules).
+
 
 <a id="nestedatt--dynamic_ip"></a>
 ### Nested Schema for `dynamic_ip`
@@ -192,6 +295,58 @@ Optional:
 - `create` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
 - `delete` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours). Setting a timeout for a Delete operation is only applicable if changes are saved into state before the destroy operation occurs.
 - `update` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+
+
+<a id="nestedatt--app"></a>
+### Nested Schema for `app`
+
+Read-Only:
+
+- `added_subnet_rule_ids` (List of String) Subnet rules the platform added at your request through the API, CLI or console; they are removed when the instance is deleted. Empty when none.
+- `admin_access_cidr` (String) The address range the admin page and SSH answer while the admin page is locked.
+- `admin_email` (String) The administrator's email address, or null.
+- `admin_mode` (String) "preseeded" (an administrator was created with a generated password, shown once) or "first_visitor" (the first person to open the admin page becomes the administrator).
+- `admin_open` (Boolean) Whether the admin page answers everyone. Until it does, only admin_access_cidr reaches it.
+- `admin_username` (String) The administrator login Pantech created, or null.
+- `docs_url` (String) The app's documentation.
+- `domain` (String) The host name the app is served at, or null.
+- `firewall_managed` (Boolean) Whether Pantech made and manages the instance's own firewall for the app. Always false in a VPC subnet, whose rules are yours.
+- `install_minutes` (Number) About how long the first-boot install takes.
+- `name` (String) The app's name, such as "WordPress".
+- `password_available` (Boolean) Whether the generated password can still be revealed (once).
+- `password_shown` (Boolean) Whether the generated password has been revealed.
+- `ports` (Attributes List) The firewall rules made for the app. (see [below for nested schema](#nestedatt--app--ports))
+- `public_ip_state` (String) In a VPC with public_ip: "pending" until the instance runs, then "requested", or "failed" (attach an address yourself); "none" otherwise. The address opens nothing by itself: see required_subnet_rules.
+- `required_subnet_rules` (Attributes List) VPC only (null outside one): the ingress rules the app needs on its subnet. A subnet rule admits traffic to every server in the subnet, not only this instance, so the platform never adds them by itself and this provider never asks it to. Add the missing ones (present = false) with pantechdynamics_firewall_rule, preferably narrowed or in a subnet of the app's own, or through the API, CLI or console, which ask you to acknowledge the subnet-wide effect first. (see [below for nested schema](#nestedatt--app--required_subnet_rules))
+- `subnet_access` (String) VPC only: "configured_by_customer" when the subnet already admits every rule in required_subnet_rules, "not_configured" otherwise (the app is then not reachable from the internet). Null outside a VPC.
+- `subnet_id` (String) The VPC subnet the instance is in; null outside a VPC.
+- `url` (String) Where the app answers once installed; null until the instance has an address.
+- `version` (String) The version installed.
+
+<a id="nestedatt--app--ports"></a>
+### Nested Schema for `app.ports`
+
+Read-Only:
+
+- `port` (Number) The port.
+- `purpose` (String) What it is for, such as "https".
+- `source` (String) Who it admits: 0.0.0.0/0, or your address.
+
+
+<a id="nestedatt--app--required_subnet_rules"></a>
+### Nested Schema for `app.required_subnet_rules`
+
+Read-Only:
+
+- `action` (String) "allow".
+- `direction` (String) "ingress".
+- `number` (Number) A suggested free rule number (from 5000); null when the subnet already admits the rule.
+- `port_end` (Number) The last port.
+- `port_start` (Number) The first port.
+- `present` (Boolean) Whether the subnet already admits this traffic: an allow rule covers it and no lower-numbered deny rule takes any of its source first.
+- `protocol` (String) "tcp".
+- `purpose` (String) What the port is for, such as "SSH" or "Web".
+- `source` (String) The CIDR the rule admits: 0.0.0.0/0 or your address.
 
 ## Import
 

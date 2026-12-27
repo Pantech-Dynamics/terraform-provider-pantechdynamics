@@ -35,6 +35,15 @@ type model struct {
 	TLSPolicy       types.String   `tfsdk:"tls_policy"`
 	RedirectHTTP    types.Bool     `tfsdk:"redirect_http"`
 	ServedCertFP    types.String   `tfsdk:"certificate_fingerprint_sha256"`
+	WAF             types.Object   `tfsdk:"waf"`
+	RateLimits      types.List     `tfsdk:"rate_limit"`
+	IPAllow         types.Set      `tfsdk:"ip_allow"`
+	IPDeny          types.Set      `tfsdk:"ip_deny"`
+	Geo             types.Object   `tfsdk:"geo"`
+	TrustedProxies  types.Object   `tfsdk:"trusted_proxies"`
+	CIDRPresets     types.Set      `tfsdk:"cidr_presets"`
+	Appliance       types.Object   `tfsdk:"appliance"`
+	WAFStatus       types.Object   `tfsdk:"waf_status"`
 	ObservedState   types.String   `tfsdk:"observed_state"`
 	CreatedAt       types.String   `tfsdk:"created_at"`
 	UpdatedAt       types.String   `tfsdk:"updated_at"`
@@ -49,7 +58,14 @@ func toCreateRequest(ctx context.Context, plan model) (client.CreateLoadBalancer
 	cidrs, diags := stringsOf(ctx, plan.CIDRList)
 	ids, d := stringsOf(ctx, plan.InstanceIDs)
 	diags.Append(d...)
+	var security *client.LoadBalancerSecurity
+	if securityConfigured(plan) {
+		sec, d := toSecurity(ctx, plan)
+		diags.Append(d...)
+		security = &sec
+	}
 	return client.CreateLoadBalancerRequest{
+		Security:      security,
 		Name:          plan.Name.ValueString(),
 		Kind:          knownString(plan.Kind),
 		ZoneID:        knownString(plan.ZoneID),
@@ -128,7 +144,7 @@ func fromAPIResponse(ctx context.Context, prev model, lb *client.LoadBalancer) (
 	cidrs, diags := types.SetValueFrom(ctx, types.StringType, nonNil(lb.CIDRList))
 	ids, d := types.SetValueFrom(ctx, types.StringType, targetIDs(lb))
 	diags.Append(d...)
-	return model{
+	m := model{
 		ID:              types.StringValue(lb.ID),
 		Name:            types.StringValue(lb.Name),
 		Kind:            types.StringValue(kindOf(lb)),
@@ -151,7 +167,9 @@ func fromAPIResponse(ctx context.Context, prev model, lb *client.LoadBalancer) (
 		CreatedAt:       resourcekit.Timestamp(lb.CreatedAt),
 		UpdatedAt:       resourcekit.Timestamp(lb.UpdatedAt),
 		Timeouts:        prev.Timeouts,
-	}, diags
+	}
+	diags.Append(fromSecurity(ctx, prev, lb, &m)...)
+	return m, diags
 }
 
 // pendingModel is the state saved the moment the backend accepts a create. It
@@ -162,6 +180,8 @@ func pendingModel(plan model, id string) model {
 	m.PublicIPAddress = types.StringNull()
 	m.NetworkID = types.StringNull()
 	m.ServedCertFP = types.StringNull()
+	m.Appliance = types.ObjectNull(applianceAttrTypes)
+	m.WAFStatus = types.ObjectNull(wafStatusAttrTypes)
 	if m.TLSPolicy.IsUnknown() {
 		m.TLSPolicy = types.StringNull()
 	}

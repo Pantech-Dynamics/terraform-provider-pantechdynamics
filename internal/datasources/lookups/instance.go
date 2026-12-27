@@ -48,6 +48,8 @@ type instanceModel struct {
 	ObservedState   types.String `tfsdk:"observed_state"`
 	Tags            types.Map    `tfsdk:"tags"`
 	CreatedAt       types.String `tfsdk:"created_at"`
+	UserDataPresent types.Bool   `tfsdk:"user_data_present"`
+	CustomImageID   types.String `tfsdk:"custom_image_id"`
 }
 
 // Metadata sets the type name: pantechdynamics_instance.
@@ -71,12 +73,14 @@ func (d *InstanceDataSource) Schema(_ context.Context, _ datasource.SchemaReques
 		"desired_state":     "\"running\" or \"stopped\", as last requested.",
 		"observed_state":    "State of the instance as the platform sees it, for example \"running\".",
 		"created_at":        "When the instance was created, in RFC 3339 UTC, to the second.",
+		"custom_image_id":   "Custom image (cimg_...) the instance was created or last rebuilt from, or null when it runs a catalogue image.",
 	}
 	for name, desc := range computed {
 		attrs[name] = schema.StringAttribute{Computed: true, Description: desc}
 	}
 	attrs["tags"] = schema.MapAttribute{Computed: true, ElementType: types.StringType, Description: "Key and value labels of the instance."}
 	attrs["encrypted"] = schema.BoolAttribute{Computed: true, Description: "Whether the instance's disk is encrypted at rest."}
+	attrs["user_data_present"] = schema.BoolAttribute{Computed: true, Description: "Whether the instance was created, or last rebuilt, with a first-boot user data script. The script itself is never returned: it may hold secrets."}
 	attrs["deletion_protection"] = schema.BoolAttribute{Computed: true, Description: "Whether deletion of the instance is refused (set by Pantech support)."}
 	resp.Schema = schema.Schema{
 		Description: "Looks up one existing instance by id or name, for example to point a public IP, volume or database access rule at a machine Terraform does not manage. Deleted instances are not found.",
@@ -130,5 +134,6 @@ func (d *InstanceDataSource) Read(ctx context.Context, req datasource.ReadReques
 		SecurityGroupID: types.StringValue(inst.SecurityGroupID), PublicIPv4: resourcekit.OptionalString(inst.PublicIPv4),
 		PrivateIPv4: resourcekit.OptionalString(inst.PrivateIPv4), DesiredState: types.StringValue(inst.DesiredState),
 		ObservedState: types.StringValue(inst.ObservedState), Tags: tags, CreatedAt: resourcekit.Timestamp(inst.CreatedAt),
+		UserDataPresent: types.BoolValue(inst.UserDataPresent), CustomImageID: resourcekit.OptionalString(inst.CustomImageID),
 	})...)
 }

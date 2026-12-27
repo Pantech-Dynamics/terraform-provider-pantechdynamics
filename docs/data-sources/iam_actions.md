@@ -42,6 +42,7 @@ Read-Only:
 
 - `action` (String) The action, <service>:<verb>, such as "instances:Stop".
 - `description` (String) What the action allows.
+- `destructive` (Boolean) Whether it deletes or revokes something, such as tunnels:Delete. An AI app's API key needs the delete scope for these, and the managed policy pol_pantech_deny_delete denies them.
 - `read` (Boolean) Whether it only reads. Members get read actions without a policy while member_baseline is "read".
 - `resource_types` (List of String) The kinds of resource the action applies to; empty for actions that are not about one resource.
 - `service` (String) The service, such as "instances".

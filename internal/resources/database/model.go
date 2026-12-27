@@ -85,6 +85,8 @@ type model struct {
 	IAMAuthEnabled                   types.Bool     `tfsdk:"iam_auth_enabled"`
 	BackupReplicationRegion          types.String   `tfsdk:"backup_replication_region"`
 	AutoPauseMinutes                 types.Int64    `tfsdk:"auto_pause_minutes"`
+	EvictionPolicy                   types.String   `tfsdk:"eviction_policy"`
+	ConnectionURI                    types.String   `tfsdk:"connection_uri"`
 	ObservedState                    types.String   `tfsdk:"observed_state"`
 	FailureCode                      types.String   `tfsdk:"failure_code"`
 	CreatedAt                        types.String   `tfsdk:"created_at"`
@@ -163,6 +165,7 @@ func toCreateRequest(ctx context.Context, plan model, password string) (client.C
 		IAMAuthEnabled:                   boolPtr(plan.IAMAuthEnabled),
 		BackupReplicationRegion:          knownString(plan.BackupReplicationRegion),
 		AutoPauseMinutes:                 resourcekit.IntPtr(plan.AutoPauseMinutes),
+		EvictionPolicy:                   knownString(plan.EvictionPolicy),
 	}
 	if plan.AccessRules.IsNull() || plan.AccessRules.IsUnknown() {
 		return req, nil
@@ -276,6 +279,8 @@ func fromAPIResponse(prev model, db *client.Database) (model, diag.Diagnostics) 
 		IAMAuthEnabled:                   types.BoolValue(db.IAMAuthEnabled),
 		BackupReplicationRegion:          resourcekit.OptionalString(db.BackupReplicationRegion),
 		AutoPauseMinutes:                 types.Int64Value(db.AutoPauseMinutes),
+		EvictionPolicy:                   types.StringPointerValue(db.EvictionPolicy),
+		ConnectionURI:                    types.StringPointerValue(db.ConnectionURI),
 		ObservedState:                    types.StringValue(db.ObservedState),
 		FailureCode:                      resourcekit.OptionalString(db.FailureCode),
 		CreatedAt:                        resourcekit.Timestamp(db.CreatedAt),
@@ -398,6 +403,8 @@ func pendingModel(plan model, id, adminUsername string) model {
 	if m.AutoPauseMinutes.IsUnknown() {
 		m.AutoPauseMinutes = types.Int64Value(0)
 	}
+	m.EvictionPolicy = nullIfUnknown(m.EvictionPolicy)
+	m.ConnectionURI = types.StringNull()
 	m.ObservedState = types.StringNull()
 	m.FailureCode = types.StringNull()
 	m.CreatedAt = types.StringNull()

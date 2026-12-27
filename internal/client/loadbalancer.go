@@ -78,12 +78,97 @@ type LoadBalancer struct {
 	// settings; null (and false) for tcp. CertificateFingerprintSHA256 is the
 	// certificate the load balancer serves now, null until it serves one; it
 	// changes by itself when the certificate renews.
-	CertificateID                *string    `json:"certificate_id"`
-	TLSPolicy                    *string    `json:"tls_policy"`
-	RedirectHTTP                 bool       `json:"redirect_http"`
-	CertificateFingerprintSHA256 *string    `json:"certificate_fingerprint_sha256"`
-	CreatedAt                    *time.Time `json:"created_at"`
-	UpdatedAt                    *time.Time `json:"updated_at"`
+	CertificateID                *string `json:"certificate_id"`
+	TLSPolicy                    *string `json:"tls_policy"`
+	RedirectHTTP                 bool    `json:"redirect_http"`
+	CertificateFingerprintSHA256 *string `json:"certificate_fingerprint_sha256"`
+
+	// Appliance is the appliance VM's size; nil for a vpc_native load
+	// balancer. Security is its WAF, rate limits and IP rules (empty when
+	// none are set), and WAFStatus whether the WAF engine answers. An older
+	// API sends none of them.
+	Appliance *LoadBalancerVM        `json:"appliance"`
+	Security  *LoadBalancerSecurity  `json:"security"`
+	WAFStatus *LoadBalancerWAFStatus `json:"waf_status"`
+	CreatedAt *time.Time             `json:"created_at"`
+	UpdatedAt *time.Time             `json:"updated_at"`
+}
+
+// LoadBalancerVM is an appliance load balancer's VM. WAFCapable is
+// true only for one built for the WAF, with at least 2 vCPUs.
+type LoadBalancerVM struct {
+	VCPU       int64 `json:"vcpu"`
+	MemoryMB   int64 `json:"memory_mb"`
+	WAFCapable bool  `json:"waf_capable"`
+}
+
+// LoadBalancerWAFStatus says whether the WAF engine answers: off, pending,
+// active or degraded.
+type LoadBalancerWAFStatus struct {
+	State           string     `json:"state"`
+	ReportedAt      *time.Time `json:"reported_at"`
+	EngineDownSince *time.Time `json:"engine_down_since"`
+}
+
+// LoadBalancerSecurity is an https appliance load balancer's whole security
+// configuration. PUT replaces it: anything left out is switched off, so every
+// list is sent, empty or not.
+type LoadBalancerSecurity struct {
+	WAF            *LoadBalancerWAF            `json:"waf,omitempty"`
+	RateLimits     []LoadBalancerRateLimit     `json:"rate_limits"`
+	IPAllow        []string                    `json:"ip_allow"`
+	IPDeny         []string                    `json:"ip_deny"`
+	Geo            *LoadBalancerGeo            `json:"geo,omitempty"`
+	TrustedProxies *LoadBalancerTrustedProxies `json:"trusted_proxies,omitempty"`
+	CIDRPresets    []string                    `json:"cidr_presets"`
+}
+
+// LoadBalancerWAF is the web application firewall: Mode off, detect or block.
+type LoadBalancerWAF struct {
+	Mode               string                     `json:"mode"`
+	Paranoia           int64                      `json:"paranoia,omitempty"`
+	FailClosed         bool                       `json:"fail_closed"`
+	BodyInspectLimitKB int64                      `json:"body_inspect_limit_kb,omitempty"`
+	DisabledRuleIDs    []int64                    `json:"disabled_rule_ids"`
+	Exclusions         []LoadBalancerWAFExclusion `json:"exclusions"`
+}
+
+// LoadBalancerWAFExclusion switches rules off for paths under a prefix.
+type LoadBalancerWAFExclusion struct {
+	PathPrefix string  `json:"path_prefix"`
+	RuleIDs    []int64 `json:"rule_ids"`
+}
+
+// LoadBalancerRateLimit limits requests from one visitor address (Key "ip")
+// or address and path ("ip_path") over a sliding window.
+type LoadBalancerRateLimit struct {
+	PathPrefix    *string `json:"path_prefix,omitempty"`
+	Requests      int64   `json:"requests"`
+	WindowSeconds int64   `json:"window_seconds"`
+	Key           string  `json:"key,omitempty"`
+	Action        string  `json:"action,omitempty"`
+}
+
+// LoadBalancerGeo refuses visitors by country. Only one list may be set.
+type LoadBalancerGeo struct {
+	BlockCountries []string `json:"block_countries,omitempty"`
+	AllowCountries []string `json:"allow_countries,omitempty"`
+}
+
+// LoadBalancerTrustedProxies names the proxies whose header carries the
+// visitor's address.
+type LoadBalancerTrustedProxies struct {
+	Preset string   `json:"preset,omitempty"`
+	CIDRs  []string `json:"cidrs"`
+	Header *string  `json:"header,omitempty"`
+}
+
+// IPPreset is a managed list of address ranges, such as "cloudflare".
+type IPPreset struct {
+	Name      string     `json:"name"`
+	CIDRs     []string   `json:"cidrs"`
+	UpdatedAt *time.Time `json:"updated_at"`
+	Source    string     `json:"source"`
 }
 
 // CreateLoadBalancerRequest creates a load balancer. Unset optional fields are
@@ -109,6 +194,10 @@ type CreateLoadBalancerRequest struct {
 	CertificateID string `json:"certificate_id,omitempty"`
 	TLSPolicy     string `json:"tls_policy,omitempty"`
 	RedirectHTTP  *bool  `json:"redirect_http,omitempty"`
+
+	// Security sets the security configuration at create (https appliance
+	// only). With the WAF on, the load balancer is built for the WAF.
+	Security *LoadBalancerSecurity `json:"security,omitempty"`
 }
 
 // UpdateLoadBalancerRequest changes a load balancer. A nil field is left as it
@@ -173,6 +262,25 @@ func (c *Client) DeleteLoadBalancer(ctx context.Context, id string) (*OperationR
 		return nil, fmt.Errorf("deleting load balancer %s: %w", id, err)
 	}
 	return &ref, nil
+}
+
+// SetLoadBalancerSecurity replaces a load balancer's security configuration.
+// An empty OperationID in the result means nothing changed.
+func (c *Client) SetLoadBalancerSecurity(ctx context.Context, id string, sec LoadBalancerSecurity) (*OperationReference, error) {
+	var ref OperationReference
+	if err := c.do(ctx, http.MethodPut, loadBalancerPath(id)+"/security", sec, &ref, replaySafe()); err != nil {
+		return nil, fmt.Errorf("setting load balancer %s security: %w", id, err)
+	}
+	return &ref, nil
+}
+
+// GetIPPreset returns a managed list of address ranges, such as "cloudflare".
+func (c *Client) GetIPPreset(ctx context.Context, name string) (*IPPreset, error) {
+	var p IPPreset
+	if err := c.do(ctx, http.MethodGet, "/ip-presets/"+url.PathEscape(name), nil, &p); err != nil {
+		return nil, fmt.Errorf("getting ip preset %s: %w", name, err)
+	}
+	return &p, nil
 }
 
 func loadBalancerPath(id string) string {

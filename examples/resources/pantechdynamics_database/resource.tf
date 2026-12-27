@@ -69,3 +69,26 @@ output "orders_connection" {
 #   length           = 32
 #   override_special = "-_.~!#$%^&*()+=[]{}<>:;,?/|"
 # }
+
+# Managed Valkey: an in-memory key-value store that speaks the Redis protocol,
+# for caches, sessions and job queues. Connect over TLS with connection_uri,
+# adding the password after the user name in your application's secret store.
+# eviction_policy decides what happens when memory is full: "noeviction" (the
+# default) keeps every key and refuses writes, which job queues need;
+# "allkeys-lru" drops the least recently used keys, the usual cache setting.
+resource "pantechdynamics_database" "cache" {
+  name                = "sessions"
+  engine              = "valkey"
+  version             = "8"
+  plan_slug           = "starter"
+  zone_id             = "af-abj-2"
+  subnet_id           = pantechdynamics_subnet.data.id
+  access_rules        = ["10.0.1.0/24"]
+  eviction_policy     = "allkeys-lru"
+  password_wo         = var.cache_password
+  password_wo_version = 1
+}
+
+output "cache_uri" {
+  value = pantechdynamics_database.cache.connection_uri # rediss://dbadmin@<host>:6379/0, no password
+}

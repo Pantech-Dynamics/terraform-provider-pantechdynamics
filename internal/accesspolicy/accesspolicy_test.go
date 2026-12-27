@@ -175,3 +175,27 @@ func TestProblemPath(t *testing.T) {
 		t.Errorf("path = %s", p)
 	}
 }
+
+// The actions added for custom images, tunnels, load balancer security, apps
+// and database connections pass the plan-time grammar check, and a managed
+// policy added with them keeps the managed prefix.
+func TestNewActionsAndManagedPoliciesAreAccepted(t *testing.T) {
+	for _, a := range []string{
+		"images:Read", "images:Create", "images:Update", "images:Delete",
+		"tunnels:Read", "tunnels:Create", "tunnels:Update", "tunnels:Delete", "tunnels:ManageDomains", "tunnels:RemoveDomain",
+		"tunnels:ManageCredentials", "tunnels:RevokeCredential", "tunnels:*",
+		"load_balancers:UpdateSecurity", "load_balancers:ReadWafEvents", "instances:AppCredentials", "databases:Connect",
+	} {
+		if p := ActionProblem(a); p != "" {
+			t.Errorf("%s: %s", a, p)
+		}
+	}
+	for _, id := range []string{"pol_pantech_tunnel_manager", "pol_pantech_registry_admin", "pol_pantech_webhook_manager", "pol_pantech_deny_delete"} {
+		if !strings.HasPrefix(id, client.ManagedPolicyPrefix) {
+			t.Errorf("%s does not carry the managed prefix", id)
+		}
+	}
+	if !MatchesAction("tunnels:*", "tunnels:RevokeCredential") || MatchesAction("tunnels:Read", "tunnels:ReadWafEvents") {
+		t.Error("wildcards must cover the new verbs, and exact names must not match by prefix")
+	}
+}

@@ -67,8 +67,12 @@ func rulesValue(s schema.Schema, tuples ...[4]string) tftypes.Value {
 		if tp[2] != "" {
 			port = str(tp[2])
 		}
+		cidr, preset := str(tp[3]), tftypes.NewValue(tftypes.String, nil)
+		if name, ok := strings.CutPrefix(tp[3], "preset:"); ok {
+			cidr, preset = tftypes.NewValue(tftypes.String, nil), str(name)
+		}
 		elems = append(elems, tftypes.NewValue(elemType, map[string]tftypes.Value{
-			"direction": str(tp[0]), "protocol": str(tp[1]), "port_range": port, "cidr": str(tp[3]),
+			"direction": str(tp[0]), "protocol": str(tp[1]), "port_range": port, "cidr": cidr, "source_preset": preset,
 		}))
 	}
 	return tftypes.NewValue(setType, elems)

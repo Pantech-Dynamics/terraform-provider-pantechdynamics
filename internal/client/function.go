@@ -40,7 +40,7 @@ const (
 
 // FunctionRuntimes lists every runtime a deploy may name: a language and its
 // version.
-var FunctionRuntimes = []string{"nodejs22", "nodejs24", "python3.12", "python3.13", "python3.14", "bun1.3", "go1.25", "ruby3.3", "php8.4"}
+var FunctionRuntimes = []string{"nodejs22", "nodejs24", "python3.12", "python3.13", "python3.14", "bun1.3", "go1.25", "go1.27", "ruby3.3", "php8.4"}
 
 // Function is a serverless function: code that runs on each request to its own
 // URL. Its code and settings are versions (FunctionVersion).

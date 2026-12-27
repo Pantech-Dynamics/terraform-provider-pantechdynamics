@@ -39,6 +39,9 @@ type engineModel struct {
 	Port        types.Int64    `tfsdk:"port"`
 	Versions    []versionModel `tfsdk:"versions"`
 	Storage     []storageModel `tfsdk:"storage"`
+
+	DefaultEvictionPolicy types.String   `tfsdk:"default_eviction_policy"`
+	EvictionPolicies      []types.String `tfsdk:"eviction_policies"`
 }
 
 type storageModel struct {
@@ -72,9 +75,11 @@ func (d *DataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp 
 				Description: "The engines.",
 				Computed:    true,
 				NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
-					"engine":       schema.StringAttribute{Computed: true, Description: "The value the database's engine argument takes, for example \"postgresql\"."},
-					"display_name": schema.StringAttribute{Computed: true, Description: "Name for display, for example \"PostgreSQL\"."},
-					"port":         schema.Int64Attribute{Computed: true, Description: "TCP port the engine listens on."},
+					"engine":                  schema.StringAttribute{Computed: true, Description: "The value the database's engine argument takes, for example \"postgresql\"."},
+					"display_name":            schema.StringAttribute{Computed: true, Description: "Name for display, for example \"PostgreSQL\"."},
+					"port":                    schema.Int64Attribute{Computed: true, Description: "TCP port the engine listens on."},
+					"default_eviction_policy": schema.StringAttribute{Computed: true, Description: "Valkey: the eviction_policy a new database gets when it is left out (\"noeviction\"). Null for the SQL engines."},
+					"eviction_policies":       schema.ListAttribute{Computed: true, ElementType: types.StringType, Description: "Valkey: the values eviction_policy accepts. Empty for the SQL engines."},
 					"versions": schema.ListNestedAttribute{
 						Description: "Version lines offered. Empty when the engine has none on offer.",
 						Computed:    true,
@@ -139,7 +144,12 @@ func fromAPIResponse(engines []client.DatabaseEngine) model {
 		em := engineModel{
 			Engine: types.StringValue(e.Engine), DisplayName: types.StringValue(e.DisplayName),
 			Port: types.Int64Value(e.Port), Versions: make([]versionModel, 0, len(e.Versions)),
-			Storage: fromAPIStorage(e.Storage),
+			Storage:               fromAPIStorage(e.Storage),
+			DefaultEvictionPolicy: types.StringPointerValue(e.DefaultEvictionPolicy),
+			EvictionPolicies:      make([]types.String, 0, len(e.EvictionPolicies)),
+		}
+		for _, p := range e.EvictionPolicies {
+			em.EvictionPolicies = append(em.EvictionPolicies, types.StringValue(p))
 		}
 		for _, v := range e.Versions {
 			zones := v.Zones

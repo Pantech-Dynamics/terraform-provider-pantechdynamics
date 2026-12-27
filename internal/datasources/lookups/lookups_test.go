@@ -69,6 +69,7 @@ func fixture() *fakeAPI {
 		networks: []client.Network{{ID: "net_1", Name: "main", CIDR: "10.0.0.0/16"}, {ID: "net_2", Name: "dup"}, {ID: "net_3", Name: "dup"}},
 		instances: []client.Instance{
 			{ID: "vm_1", Name: "web", ObservedState: "running", SubnetID: ptr("snet_1"), Tags: map[string]string{"env": "prod"}},
+			{ID: "vm_4", Name: "golden", ObservedState: "running", UserDataPresent: true, CustomImageID: ptr("cimg_7")},
 			{ID: "vm_2", Name: "old", ObservedState: client.InstanceDeleted},
 		},
 		lbs: []client.LoadBalancer{
@@ -191,6 +192,15 @@ func TestInstanceLookupMapsTheDetails(t *testing.T) {
 	}
 	if m.SubnetID.ValueString() != "snet_1" || !m.NetworkID.IsNull() || len(m.Tags.Elements()) != 1 {
 		t.Errorf("model = %+v", m)
+	}
+	if m.UserDataPresent.ValueBool() || !m.CustomImageID.IsNull() {
+		t.Errorf("catalogue instance without user data: user_data_present = %v, custom_image_id = %v", m.UserDataPresent, m.CustomImageID)
+	}
+	resp = read(t, &InstanceDataSource{api: fixture()}, map[string]string{"name": "golden"})
+	var g instanceModel
+	resp.Diagnostics.Append(resp.State.Get(ctx, &g)...)
+	if resp.Diagnostics.HasError() || !g.UserDataPresent.ValueBool() || g.CustomImageID.ValueString() != "cimg_7" {
+		t.Errorf("custom image instance: %v %+v", resp.Diagnostics, g)
 	}
 }
 

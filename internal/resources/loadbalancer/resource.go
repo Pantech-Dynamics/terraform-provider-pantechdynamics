@@ -42,6 +42,7 @@ type lbAPI interface {
 	GetLoadBalancer(ctx context.Context, id string) (*client.LoadBalancer, error)
 	UpdateLoadBalancer(ctx context.Context, id string, req client.UpdateLoadBalancerRequest) (*client.OperationReference, error)
 	DeleteLoadBalancer(ctx context.Context, id string) (*client.OperationReference, error)
+	SetLoadBalancerSecurity(ctx context.Context, id string, sec client.LoadBalancerSecurity) (*client.OperationReference, error)
 	GetOperation(ctx context.Context, id string) (*client.Operation, error)
 	WaitForOperation(ctx context.Context, id string, done client.DoneCheck) error
 }
@@ -74,8 +75,11 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 	keep := []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
 	emptySet := types.SetValueMust(types.StringType, nil)
 	resp.Schema = schema.Schema{
-		Description: "Spreads one port across instances, as plain TCP or, on an appliance, as HTTPS with a Certificate Manager certificate. There are two kinds. A vpc_native load balancer (VPC zone, no extra fee) uses one port of a load_balancer public IP and targets instances in one subnet of its network; one public IP can carry several, one per public port, and the subnet's firewall must also allow private_port, with a pantechdynamics_firewall_rule. An appliance load balancer (standard zone) is a managed load balancer VM with its own public address, billed as that VM; it targets instances in its zone, whose security groups must allow private_port. The name, algorithm, targets and the https settings (certificate_id, tls_policy, redirect_http) change in place; changing the kind, zone, public IP, subnet, protocol, ports or cidr_list replaces the load balancer.",
-		Attributes: map[string]schema.Attribute{
+		Description: "Spreads one port across instances, as plain TCP or, on an appliance, as HTTPS with a Certificate Manager certificate. There are two kinds. A vpc_native load balancer (VPC zone, no extra fee) uses one port of a load_balancer public IP and targets instances in one subnet of its network; one public IP can carry several, one per public port, and the subnet's firewall must also allow private_port, with a pantechdynamics_firewall_rule. An appliance load balancer (standard zone) is a managed load balancer VM with its own public address, billed as that VM; it targets instances in its zone, whose security groups must allow private_port. The name, algorithm, targets and the https settings (certificate_id, tls_policy, redirect_http) change in place; changing the kind, zone, public IP, subnet, protocol, ports or cidr_list replaces the load balancer. " +
+			"An https appliance load balancer can also protect your site: a web application firewall (waf), rate limits (rate_limit), IP allow and deny lists, country rules (geo), trusted proxies such as Cloudflare (trusted_proxies) and managed source ranges (cidr_presets), all changed in place. " +
+			"The WAF needs a load balancer built for it, so add the waf block when you create the load balancer. Manage these settings either here or in the console, not both: Terraform puts back what its configuration says.",
+		Blocks: securityBlocks(),
+		Attributes: withAttributes(securityAttributes(), map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Description:   "Identifier of the load balancer, starting with lb_.",
 				Computed:      true,
@@ -204,8 +208,16 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Computed:    true,
 			},
 			"timeouts": timeouts.Attributes(ctx, timeouts.Opts{Create: true, Update: true, Delete: true}),
-		},
+		}),
 	}
+}
+
+// withAttributes merges attribute maps into the first one.
+func withAttributes(into, more map[string]schema.Attribute) map[string]schema.Attribute {
+	for k, v := range more {
+		into[k] = v
+	}
+	return into
 }
 
 // ValidateConfig checks, at plan time, that the attributes fit the kind.
@@ -223,6 +235,7 @@ func (r *Resource) ValidateConfig(ctx context.Context, req resource.ValidateConf
 	resp.Diagnostics.Append(req.Config.Get(ctx, &m)...)
 	if !resp.Diagnostics.HasError() {
 		checkListener(m, &resp.Diagnostics)
+		checkSecurity(ctx, m, &resp.Diagnostics)
 	}
 }
 
@@ -260,7 +273,7 @@ func (r *Resource) Create(ctx context.Context, req resource.CreateRequest, resp 
 	}
 	ref, err := r.api.CreateLoadBalancer(ctx, body)
 	if err != nil {
-		resourcekit.AddHintedAPIError(&resp.Diagnostics, "Error creating load balancer", err, attributeFor, createHints)
+		resourcekit.AddHintedAPIError(&resp.Diagnostics, "Error creating load balancer", err, attributeFor, withSecurityHints(createHints))
 		return
 	}
 	id := ref.ResourceID
@@ -318,17 +331,63 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 		return
 	}
 	id := state.ID.ValueString()
-	if !changed {
+	securityChanged, diags := securityDiffers(ctx, state, plan)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if !changed && !securityChanged {
 		state.Timeouts = plan.Timeouts
 		resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 		return
 	}
+	if changed && !r.patch(ctx, id, body, state, plan, resp) {
+		return
+	}
+	if securityChanged && !r.putSecurity(ctx, id, state, plan, resp) {
+		return
+	}
+	r.refresh(ctx, plan, id, &resp.State, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		resp.Diagnostics.Append(resp.State.Set(ctx, state)...) // the next refresh catches up
+	}
+}
 
+// putSecurity replaces the security settings and waits until they are
+// applied. It reports false, with diagnostics and state set, on failure.
+func (r *Resource) putSecurity(ctx context.Context, id string, state, plan model, resp *resource.UpdateResponse) bool {
+	sec, diags := toSecurity(ctx, plan)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return false
+	}
+	ref, err := r.api.SetLoadBalancerSecurity(ctx, id, sec)
+	if err != nil {
+		resourcekit.AddHintedAPIError(&resp.Diagnostics, "Error updating load balancer security", err, attributeFor, securityHints)
+		r.refreshOrKeep(ctx, state, id, &resp.State, &resp.Diagnostics)
+		return false
+	}
+	if ref.OperationID == "" { // the settings were already in place
+		return true
+	}
+	wanted, d := stringsOf(ctx, plan.InstanceIDs)
+	resp.Diagnostics.Append(d...)
+	if err := r.wait(ctx, ref.OperationID, id, wanted); err != nil {
+		resourcekit.AddWaitError(&resp.Diagnostics, "Error updating load balancer security", kind, id, err)
+		r.refreshOrKeep(ctx, state, id, &resp.State, &resp.Diagnostics)
+		return false
+	}
+	return true
+}
+
+// patch sends the PATCH and waits for it. It reports false, with
+// diagnostics and state set, on failure.
+func (r *Resource) patch(ctx context.Context, id string, body client.UpdateLoadBalancerRequest, state, plan model, resp *resource.UpdateResponse) bool {
 	ref, err := r.api.UpdateLoadBalancer(ctx, id, body)
 	if err != nil {
 		resourcekit.AddHintedAPIError(&resp.Diagnostics, "Error updating load balancer", err, attributeFor, updateHints)
 		resp.Diagnostics.Append(resp.State.Set(ctx, state)...) // nothing changed
-		return
+		return false
 	}
 	if ref.OperationID != "" { // empty means the backend had nothing to change
 		wanted, d := stringsOf(ctx, plan.InstanceIDs)
@@ -336,13 +395,10 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 		if err := r.wait(ctx, ref.OperationID, id, wanted); err != nil {
 			resourcekit.AddWaitError(&resp.Diagnostics, "Error updating load balancer", kind, id, err)
 			r.refreshOrKeep(ctx, state, id, &resp.State, &resp.Diagnostics)
-			return
+			return false
 		}
 	}
-	r.refresh(ctx, plan, id, &resp.State, &resp.Diagnostics)
-	if resp.Diagnostics.HasError() {
-		resp.Diagnostics.Append(resp.State.Set(ctx, state)...) // the next refresh catches up
-	}
+	return true
 }
 
 // Delete removes the load balancer and waits until it is gone. One that is
@@ -471,6 +527,12 @@ var updateHints = map[string]string{
 
 // attributeFor maps a 422 field to a schema attribute.
 func attributeFor(field string) (path.Path, bool) {
+	if p, ok := securityPath(field); ok {
+		return p, true
+	}
+	if name, idx := splitIndex(field); idx >= 0 && (name == "cidr_list" || name == "instance_ids") {
+		field = name // a set has no index path: point at the whole attribute
+	}
 	switch field {
 	case "name", "kind", "zone_id", "public_ip_id", "subnet_id", "algorithm", "public_port", "private_port", "cidr_list", "instance_ids",
 		"protocol", "certificate_id", "tls_policy", "redirect_http":

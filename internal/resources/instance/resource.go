@@ -44,6 +44,7 @@ type instanceAPI interface {
 	GetInstance(ctx context.Context, id string) (*client.Instance, error)
 	ListInstances(ctx context.Context) ([]client.Instance, error)
 	ListImages(ctx context.Context) ([]client.Image, error)
+	GetInstanceApp(ctx context.Context, id string) (*client.InstanceApp, error)
 	RenameInstance(ctx context.Context, id, name string) (*client.OperationReference, error)
 	StartInstance(ctx context.Context, id string) (*client.OperationReference, error)
 	StopInstance(ctx context.Context, id string) (*client.OperationReference, error)
@@ -84,8 +85,8 @@ func (r *Resource) Metadata(_ context.Context, req resource.MetadataRequest, res
 // Schema describes the attributes.
 func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "A virtual machine. Creating one places an order that is paid from account credit or the default card, so it costs money. The name, power state, plan (bigger only) and security group can be changed in place, and a plan or security group change restarts the instance. Changing the image, SSH key, region or tags replaces the instance, which destroys its disk.",
-		Attributes: map[string]schema.Attribute{
+		Description: "A virtual machine. Creating one places an order that is paid from account credit or the default card, so it costs money. The name, power state, plan (bigger only), SSH key and security group can be changed in place, and a plan, key or security group change restarts the instance. Changing the image, region, tags, user_data or app replaces the instance, which destroys its disk. It can start from a catalogue image (image_slug), one of your custom images (image_id), or a one-click app (app_slug), and run cloud-init user_data at its first boot.",
+		Attributes: withAttributes(appSchemaAttributes(), map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Description:   "Identifier of the instance, starting with vm_.",
 				Computed:      true,
@@ -101,9 +102,46 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Required:    true,
 			},
 			"image_slug": schema.StringAttribute{
-				Description:   "Operating system image to use, from the pantechdynamics_images data source. Changing it replaces the instance.",
-				Required:      true,
-				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Description: "Operating system image to use, from the pantechdynamics_images data source, such as \"ubuntu-24-04\". Set exactly one of image_slug, image_id or app_slug (with app_slug, image_slug may also be set to the app's own image). " +
+					"Left out, it is read back from the instance. Changing it replaces the instance.",
+				Optional: true,
+				Computed: true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.RequiresReplaceIfConfigured(),
+				},
+			},
+			"image_id": schema.StringAttribute{
+				Description: "Instead of image_slug: an image's id, such as one of your custom images (cimg_..., from pantechdynamics_image). " +
+					"A custom image launches only in the region it was made in, needs a plan whose disk is at least its min_disk_gb, and keeps the minimums of the image it was made from. " +
+					"Cannot be set with image_slug or app_slug. Left out, it is read back from the instance: for an instance from a custom image that is the catalogue image it was made from, and custom_image_id names the custom image. Changing it replaces the instance.",
+				Optional: true,
+				Computed: true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.RequiresReplaceIfConfigured(),
+				},
+				Validators: []validator.String{imageIDValidator{}},
+			},
+			"custom_image_id": schema.StringAttribute{
+				Description:   "The custom image (cimg_...) the instance was launched from, or null.",
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
+			"user_data": schema.StringAttribute{
+				Description: "Cloud-init user data run once, on the instance's first boot: the text itself (not base64), at most 10 KiB, starting with #cloud-config, #! (a script), #cloud-boothook, ## template: jinja or Content-Type: multipart/mixed. " +
+					"Use file() or templatefile() to keep it in its own file. It runs after Pantech's own first-boot setup and adds to it: it never replaces the SSH key, hostname or agent setup. Not for Windows images, and not with app_slug. " +
+					"**It is sensitive:** the API keeps it encrypted only until the instance is set up, never logs it and never returns it, but Terraform keeps it in state, so treat the state as a secret and prefer fetching real secrets at boot over writing them here. " +
+					"Changing it replaces the instance, which destroys its disk, because user data runs only at the first boot. Because the API never returns it, a change made outside Terraform is noticed only through user_data_present.",
+				Optional:      true,
+				Sensitive:     true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIf(userDataReplace, "Changing user_data replaces the instance.", "Changing user_data replaces the instance.")},
+				Validators:    []validator.String{userDataValidator{}},
+			},
+			"user_data_present": schema.BoolAttribute{
+				Description:   "Whether the instance was created (or last rebuilt) with user data, as the API reports. If it turns false while user_data is set, the instance was rebuilt outside Terraform and the next plan replaces it.",
+				Computed:      true,
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 			},
 			"encrypted": schema.BoolAttribute{
 				Description:   "Whether the instance's disk, snapshots and backups are encrypted at rest, with a key of its own. Set true to create the encrypted version of image_slug (refused with ENCRYPTION_NOT_SUPPORTED when the image has none available to you), or name an encrypted image (encrypted = true in pantechdynamics_images) directly. An encrypted instance needs outbound access to Pantech's key servers at every boot. Left out, the image decides. Changing it replaces the instance.",
@@ -238,8 +276,16 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Computed:    true,
 			},
 			"timeouts": timeouts.Attributes(ctx, timeouts.Opts{Create: true, Update: true, Delete: true}),
-		},
+		}),
 	}
+}
+
+// withAttributes merges attribute maps into the first one.
+func withAttributes(into map[string]schema.Attribute, more map[string]schema.Attribute) map[string]schema.Attribute {
+	for k, v := range more {
+		into[k] = v
+	}
+	return into
 }
 
 // replaceUnlessImported replaces the instance when the value differs from the
@@ -357,7 +403,41 @@ func (r *Resource) Read(ctx context.Context, req resource.ReadRequest, resp *res
 	r.keepConfiguredImage(ctx, state, inst)
 	next, diags := fromAPIResponse(ctx, state, inst)
 	resp.Diagnostics.Append(diags...)
+	next.UserData = userDataAfterRead(state.UserData, inst)
+	r.adoptImportedApp(ctx, req, resp, &next)
+	if !next.AppSlug.IsNull() {
+		next.App = r.readApp(ctx, inst.ID, state.App, &resp.Diagnostics)
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, next)...)
+}
+
+// userDataAfterRead is the user_data to keep in state. The API never
+// returns user data, only whether the instance has some, so user_data set in
+// state while the instance reports none means it was rebuilt outside
+// Terraform: state drops it, and the next plan shows the configured value as
+// a change, which replaces the instance.
+func userDataAfterRead(prev types.String, inst *client.Instance) types.String {
+	if !prev.IsNull() && !prev.IsUnknown() && !inst.UserDataPresent {
+		return types.StringNull()
+	}
+	return nullIfUnknown(prev)
+}
+
+// adoptImportedApp fills app_slug, once, on an instance brought in with
+// terraform import, so a configuration naming its app does not replace it.
+func (r *Resource) adoptImportedApp(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse, next *model) {
+	if req.Private == nil || resp.Private == nil || !next.AppSlug.IsNull() {
+		return
+	}
+	imported, _ := req.Private.GetKey(ctx, privateImported)
+	checked, _ := req.Private.GetKey(ctx, privateAppChecked)
+	if string(imported) != "true" || string(checked) == "true" {
+		return
+	}
+	if a, ok := r.adoptApp(ctx, next.ID.ValueString()); ok {
+		next.AppSlug = types.StringValue(a.AppSlug)
+	}
+	resp.Diagnostics.Append(resp.Private.SetKey(ctx, privateAppChecked, []byte("true"))...)
 }
 
 // keepConfiguredImage keeps the image_slug the configuration names when the
@@ -532,6 +612,14 @@ func (r *Resource) Delete(ctx context.Context, req resource.DeleteRequest, resp 
 	}
 	if err := r.api.WaitForOperation(ctx, ref.OperationID, r.isGone(id)); err != nil {
 		addWaitError(&resp.Diagnostics, "Error deleting instance", id, err)
+		return
+	}
+	// A one-click app instance in a VPC with a public IP answers with the
+	// release of that address; the platform deletes the instance itself
+	// about a minute later. Wait for it to be gone, so resources it sits in
+	// (its subnet, its network) can be destroyed after it.
+	if err := r.api.WaitUntil(ctx, "instance "+id+" to be deleted", r.isGone(id)); err != nil {
+		addWaitError(&resp.Diagnostics, "Error deleting instance", id, err)
 	}
 }
 
@@ -543,6 +631,11 @@ func (r *Resource) ImportState(ctx context.Context, req resource.ImportStateRequ
 		return
 	}
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
+	// user_data and app_settings were never in state; the marker lets a
+	// configuration that names them adopt the instance instead of replacing it.
+	if resp.Private != nil {
+		resp.Diagnostics.Append(resp.Private.SetKey(ctx, privateImported, []byte("true"))...)
+	}
 }
 
 // refresh reads the instance and writes it to state. After an accepted write the
@@ -558,6 +651,9 @@ func (r *Resource) refresh(ctx context.Context, prev model, id string, state int
 	r.keepConfiguredImage(ctx, prev, inst)
 	next, d := fromAPIResponse(ctx, prev, inst)
 	diags.Append(d...)
+	if !next.AppSlug.IsNull() {
+		next.App = r.readApp(ctx, id, prev.App, diags)
+	}
 	diags.Append(state.Set(ctx, next)...)
 }
 

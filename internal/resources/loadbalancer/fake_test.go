@@ -24,6 +24,10 @@ type fakeAPI struct {
 	updates    int
 	lastCreate client.CreateLoadBalancerRequest
 	lastUpdate client.UpdateLoadBalancerRequest
+
+	securityPuts int
+	lastSecurity client.LoadBalancerSecurity
+	securityErr  error
 }
 
 func now() *time.Time {
@@ -166,4 +170,21 @@ func (f *fakeAPI) WaitForOperation(ctx context.Context, _ string, done client.Do
 		return f.waitErr
 	}
 	return kittest.Wait(ctx, done, f.opStuck)
+}
+
+// SetLoadBalancerSecurity stores the settings as the API would read them back.
+func (f *fakeAPI) SetLoadBalancerSecurity(_ context.Context, id string, sec client.LoadBalancerSecurity) (*client.OperationReference, error) {
+	f.securityPuts++
+	f.lastSecurity = sec
+	if f.securityErr != nil {
+		return nil, f.securityErr
+	}
+	for i := range f.lbs {
+		if f.lbs[i].ID == id {
+			s := sec
+			f.lbs[i].Security = &s
+			return &client.OperationReference{OperationID: "op_sec", ResourceID: id}, nil
+		}
+	}
+	return nil, fmt.Errorf("security: %w", client.ErrNotFound)
 }

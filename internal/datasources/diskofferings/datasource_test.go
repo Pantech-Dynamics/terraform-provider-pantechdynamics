@@ -16,19 +16,41 @@ var ctx = context.Background()
 type fakeAPI struct {
 	offerings []client.DiskOffering
 	err       error
+	currency  string
+	calls     int
 }
 
-func (f *fakeAPI) ListDiskOfferings(context.Context) ([]client.DiskOffering, error) {
+func (f *fakeAPI) ListDiskOfferingsInCurrency(_ context.Context, currency string) ([]client.DiskOffering, error) {
+	f.calls++
+	f.currency = currency
 	return f.offerings, f.err
 }
 
 func read(t *testing.T, api offeringAPI) datasource.ReadResponse {
 	t.Helper()
+	return readWithCurrency(t, api, nil)
+}
+
+// readWithCurrency reads with currency set in the configuration (nil: unset).
+func readWithCurrency(t *testing.T, api offeringAPI, currency *string) datasource.ReadResponse {
+	t.Helper()
 	var sresp datasource.SchemaResponse
 	New().Schema(ctx, datasource.SchemaRequest{}, &sresp)
 	typ := sresp.Schema.Type().TerraformType(ctx)
+	obj, ok := typ.(tftypes.Object)
+	if !ok {
+		t.Fatalf("schema type %T", typ)
+	}
+	vals := map[string]tftypes.Value{}
+	for name, at := range obj.AttributeTypes {
+		vals[name] = tftypes.NewValue(at, nil)
+	}
+	if currency != nil {
+		vals["currency"] = tftypes.NewValue(tftypes.String, *currency)
+	}
+	config := tfsdk.Config{Schema: sresp.Schema, Raw: tftypes.NewValue(typ, vals)}
 	resp := datasource.ReadResponse{State: tfsdk.State{Schema: sresp.Schema, Raw: tftypes.NewValue(typ, nil)}}
-	(&DataSource{api: api}).Read(ctx, datasource.ReadRequest{}, &resp)
+	(&DataSource{api: api}).Read(ctx, datasource.ReadRequest{Config: config}, &resp)
 	return resp
 }
 
@@ -44,7 +66,7 @@ func TestRead(t *testing.T) {
 	five := int64(5)
 	api := &fakeAPI{offerings: []client.DiskOffering{
 		{Slug: "custom", Name: "Custom", CustomSize: true, StorageType: "shared", Currency: "NGN", HourlyPriceMinor: 32},
-		{Slug: "small-5gb", Name: "Small", SizeGB: &five, StorageType: "shared", Currency: "NGN", HourlyPriceMinor: 160},
+		{Slug: "small-5gb", Name: "Small", SizeGB: &five, StorageType: "shared", Currency: "NGN", HourlyPriceMinor: 160, MonthlyPriceMinor: 116800},
 	}}
 
 	resp := read(t, api)
@@ -61,8 +83,34 @@ func TestRead(t *testing.T) {
 	if !custom.CustomSize.ValueBool() || !custom.SizeGB.IsNull() {
 		t.Fatalf("custom = %+v: a customized offering has no size, so size_gb must be null, not zero", custom)
 	}
-	if fixed.Slug.ValueString() != "small-5gb" || fixed.SizeGB.ValueInt64() != 5 || fixed.StorageType.ValueString() != "shared" || fixed.HourlyPriceMinor.ValueInt64() != 160 {
+	if fixed.Slug.ValueString() != "small-5gb" || fixed.SizeGB.ValueInt64() != 5 || fixed.StorageType.ValueString() != "shared" || fixed.HourlyPriceMinor.ValueInt64() != 160 || fixed.MonthlyPriceMinor.ValueInt64() != 116800 {
 		t.Fatalf("fixed = %+v", fixed)
+	}
+	if !got.Currency.IsNull() || api.currency != "" {
+		t.Fatalf("currency = %v, asked for %q: unset must use the organization's currency", got.Currency, api.currency)
+	}
+}
+
+func TestReadInCurrency(t *testing.T) {
+	api := &fakeAPI{offerings: []client.DiskOffering{{Slug: "small-5gb", Currency: "USD", HourlyPriceMinor: 1, MonthlyPriceMinor: 73}}}
+	usd := "USD"
+	resp := readWithCurrency(t, api, &usd)
+	if resp.Diagnostics.HasError() {
+		t.Fatal(resp.Diagnostics)
+	}
+	var got model
+	resp.Diagnostics.Append(resp.State.Get(ctx, &got)...)
+	if api.currency != "USD" || got.Currency.ValueString() != "USD" || got.DiskOfferings[0].Currency.ValueString() != "USD" || got.DiskOfferings[0].MonthlyPriceMinor.ValueInt64() != 73 {
+		t.Fatalf("asked %q, state %+v", api.currency, got)
+	}
+}
+
+func TestReadRefusesAnUnsupportedCurrency(t *testing.T) {
+	api := &fakeAPI{}
+	eur := "EUR"
+	resp := readWithCurrency(t, api, &eur)
+	if !resp.Diagnostics.HasError() || api.calls != 0 {
+		t.Fatalf("diags = %v, calls = %d", resp.Diagnostics, api.calls)
 	}
 }
 
