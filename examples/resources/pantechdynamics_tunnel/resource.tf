@@ -6,7 +6,7 @@
 #   pantech-tunnel http 3000 --name my-app           (the run_command, with your port)
 resource "pantechdynamics_tunnel" "app" {
   name        = "my-app"
-  description = "Staging API on the build server"
+  description = "Preview API on the build server"
 }
 
 resource "pantechdynamics_tunnel_credential" "build_server" {
