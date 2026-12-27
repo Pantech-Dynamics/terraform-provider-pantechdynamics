@@ -20,6 +20,13 @@ type model struct {
 	Name            types.String   `tfsdk:"name"`
 	PlanSlug        types.String   `tfsdk:"plan_slug"`
 	ImageSlug       types.String   `tfsdk:"image_slug"`
+	ImageID         types.String   `tfsdk:"image_id"`
+	CustomImageID   types.String   `tfsdk:"custom_image_id"`
+	UserData        types.String   `tfsdk:"user_data"`
+	UserDataPresent types.Bool     `tfsdk:"user_data_present"`
+	AppSlug         types.String   `tfsdk:"app_slug"`
+	AppSettings     types.Object   `tfsdk:"app_settings"`
+	App             types.Object   `tfsdk:"app"`
 	Encrypted       types.Bool     `tfsdk:"encrypted"`
 	DeletionProtect types.Bool     `tfsdk:"deletion_protection"`
 	SSHKeyID        types.String   `tfsdk:"ssh_key_id"`
@@ -58,7 +65,10 @@ func toCreateRequest(ctx context.Context, m model) (client.CreateInstanceRequest
 	req := client.CreateInstanceRequest{
 		Name:            m.Name.ValueString(),
 		PlanSlug:        m.PlanSlug.ValueString(),
-		ImageSlug:       m.ImageSlug.ValueString(),
+		ImageSlug:       knownString(m.ImageSlug),
+		ImageID:         knownString(m.ImageID),
+		UserData:        knownString(m.UserData),
+		AppSlug:         knownString(m.AppSlug),
 		SSHKeyID:        knownString(m.SSHKeyID),
 		Region:          knownString(m.Region),
 		SecurityGroupID: knownString(m.SecurityGroupID),
@@ -70,7 +80,8 @@ func toCreateRequest(ctx context.Context, m model) (client.CreateInstanceRequest
 		req.Encrypted = &encrypted
 	}
 
-	var diags diag.Diagnostics
+	settings, diags := toAppSettings(ctx, m.AppSettings)
+	req.AppSettings = settings
 	if !m.Tags.IsNull() && !m.Tags.IsUnknown() {
 		diags.Append(m.Tags.ElementsAs(ctx, &req.Tags, false)...)
 	}
@@ -96,7 +107,8 @@ func knownString(v types.String) string {
 }
 
 // fromAPIResponse builds the state from the API object. prev supplies what the
-// API never returns: the timeouts block, ssh_key_id, and dynamic_ip, because
+// API never returns: the timeouts block, ssh_key_id, dynamic_ip, user_data,
+// app_slug, app_settings and the app (read by its own call), because
 // GET /instances/{id} does not report them.
 func fromAPIResponse(ctx context.Context, prev model, inst *client.Instance) (model, diag.Diagnostics) {
 	tags := inst.Tags
@@ -120,6 +132,13 @@ func fromAPIResponse(ctx context.Context, prev model, inst *client.Instance) (mo
 		Name:            types.StringValue(inst.Name),
 		PlanSlug:        types.StringValue(inst.PlanSlug),
 		ImageSlug:       types.StringValue(inst.ImageSlug),
+		ImageID:         stateImageID(prev.ImageID, inst),
+		CustomImageID:   types.StringPointerValue(inst.CustomImageID),
+		UserData:        nullIfUnknown(prev.UserData),
+		UserDataPresent: types.BoolValue(inst.UserDataPresent),
+		AppSlug:         nullIfUnknown(prev.AppSlug),
+		AppSettings:     nullObjectIfUnknown(prev.AppSettings, appSettingsAttrTypes),
+		App:             nullObjectIfUnknown(prev.App, appAttrTypes),
 		Encrypted:       types.BoolValue(inst.Encrypted),
 		DeletionProtect: types.BoolValue(inst.DeletionProtection),
 		SSHKeyID:        sshKey,
@@ -158,7 +177,14 @@ func pendingModel(plan model, id string) model {
 		ID:              types.StringValue(id),
 		Name:            plan.Name,
 		PlanSlug:        plan.PlanSlug,
-		ImageSlug:       plan.ImageSlug,
+		ImageSlug:       nullIfUnknown(plan.ImageSlug),
+		ImageID:         nullIfUnknown(plan.ImageID),
+		CustomImageID:   types.StringNull(),
+		UserData:        nullIfUnknown(plan.UserData),
+		UserDataPresent: types.BoolNull(),
+		AppSlug:         nullIfUnknown(plan.AppSlug),
+		AppSettings:     nullObjectIfUnknown(plan.AppSettings, appSettingsAttrTypes),
+		App:             types.ObjectNull(appAttrTypes),
 		Encrypted:       nullIfUnknownBool(plan.Encrypted),
 		DeletionProtect: types.BoolNull(),
 		SSHKeyID:        nullIfUnknown(plan.SSHKeyID),
@@ -179,6 +205,28 @@ func pendingModel(plan model, id string) model {
 		UpdatedAt:       types.StringNull(),
 		Timeouts:        plan.Timeouts,
 	}
+}
+
+// stateImageID keeps the configured image_id when the instance runs it:
+// for a custom image the API reports, as image_id, the catalogue image it
+// was made from and names the custom image in custom_image_id, so reading
+// image_id back as it is would replace the instance on every plan.
+func stateImageID(prev types.String, inst *client.Instance) types.String {
+	if !prev.IsNull() && !prev.IsUnknown() {
+		v := prev.ValueString()
+		if v == inst.ImageID || (inst.CustomImageID != nil && *inst.CustomImageID == v) {
+			return prev
+		}
+	}
+	return types.StringValue(inst.ImageID)
+}
+
+// nullObjectIfUnknown is nullIfUnknown for an object.
+func nullObjectIfUnknown(v types.Object, attrTypes map[string]attr.Type) types.Object {
+	if v.IsUnknown() {
+		return types.ObjectNull(attrTypes)
+	}
+	return v
 }
 
 // pendingBool is the configured value, or false while the API has not said:

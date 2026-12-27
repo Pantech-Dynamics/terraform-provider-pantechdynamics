@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/client"
@@ -41,6 +42,10 @@ type fakeAPI struct {
 	attaches    int
 	detaches    int
 	netOrder    []string // attach, detach and group changes, in the order sent
+
+	apps     map[string]*client.InstanceApp // by instance id
+	appErr   error
+	appReads int
 }
 
 var errConnReset = errors.New("connection reset by peer")
@@ -82,6 +87,22 @@ func (f *fakeAPI) CreateInstance(_ context.Context, req client.CreateInstanceReq
 	inst.Tags = req.Tags
 	if inst.Tags == nil {
 		inst.Tags = map[string]string{}
+	}
+	// As the API does: a custom image is reported by the catalogue image it
+	// was made from, with the custom image in custom_image_id.
+	if strings.HasPrefix(req.ImageID, "cimg_") {
+		inst.ImageID, inst.ImageSlug, inst.CustomImageID = "img_ubuntu", "ubuntu-24-04", ptr(req.ImageID)
+	} else if req.ImageID != "" {
+		inst.ImageID = req.ImageID
+	}
+	inst.UserDataPresent = req.UserData != "" || req.AppSlug != ""
+	if req.AppSlug != "" {
+		inst.ImageSlug = "ubuntu-24-04"
+		if f.apps == nil {
+			f.apps = map[string]*client.InstanceApp{}
+		}
+		f.apps[id] = &client.InstanceApp{InstanceID: id, AppSlug: req.AppSlug, AppName: "WordPress", AppVersion: "6.7", AdminMode: "first_visitor",
+			PasswordAvailable: false, PublicIPState: "none", Ports: []client.InstanceAppPort{{Port: 443, Purpose: "https", Source: "0.0.0.0/0"}}, URL: ptr("https://203.0.113.7")}
 	}
 	f.instances = append(f.instances, inst)
 	if f.createErr != nil {
@@ -327,6 +348,18 @@ func (f *fakeAPI) DetachInstancePrivateNetwork(_ context.Context, id string) (*c
 		}
 	}
 	return &client.OperationReference{OperationID: "op_detach", ResourceID: id}, nil
+}
+
+func (f *fakeAPI) GetInstanceApp(_ context.Context, id string) (*client.InstanceApp, error) {
+	f.appReads++
+	if f.appErr != nil {
+		return nil, f.appErr
+	}
+	if a, ok := f.apps[id]; ok {
+		c := *a
+		return &c, nil
+	}
+	return nil, &client.APIError{Status: 404, Code: client.CodeInstanceAppNotFound}
 }
 
 func (f *fakeAPI) ListImages(context.Context) ([]client.Image, error) {

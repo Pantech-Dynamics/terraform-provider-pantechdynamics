@@ -3,6 +3,7 @@ package instance
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -18,6 +19,7 @@ var settableFields = map[string]bool{
 	"name": true, "plan_slug": true, "image_slug": true,
 	"ssh_key_id": true, "region": true, "security_group_id": true, "tags": true,
 	"subnet_id": true, "network_id": true, "encrypted": true,
+	"image_id": true, "user_data": true, "app_slug": true, "app_settings": true,
 }
 
 // fieldPath maps a 422 field name to a schema path, or false if the schema has
@@ -33,6 +35,8 @@ func fieldPath(field string) (path.Path, bool) {
 		return path.Root("dynamic_ip").AtName("schedule"), true
 	case "address_rotation.connections":
 		return path.Root("dynamic_ip").AtName("connections"), true
+	case "app_settings.admin_email", "app_settings.domain", "app_settings.admin_access_cidr", "app_settings.public_ip":
+		return path.Root("app_settings").AtName(strings.TrimPrefix(field, "app_settings.")), true
 	default:
 		return path.Path{}, false
 	}

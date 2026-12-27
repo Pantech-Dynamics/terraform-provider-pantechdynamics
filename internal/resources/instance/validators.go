@@ -89,6 +89,7 @@ func (r *Resource) ValidateConfig(ctx context.Context, req resource.ValidateConf
 		resp.Diagnostics.AddAttributeError(path.Root("security_group_id"), "security_group_id not allowed in a VPC",
 			"An instance in a subnet is protected by the subnet's firewall rules, not a security group. Remove security_group_id, or remove subnet_id for a standard instance.")
 	}
+	r.validateImageChoice(ctx, req, resp)
 	if !dynamicIP.IsNull() {
 		if !subnet.IsNull() || !network.IsNull() {
 			resp.Diagnostics.AddAttributeError(path.Root("dynamic_ip"), "dynamic_ip not allowed in a VPC",
@@ -114,8 +115,95 @@ func (r *Resource) ModifyPlan(ctx context.Context, req resource.ModifyPlanReques
 	if resp.Diagnostics.HasError() || key.IsUnknown() {
 		return
 	}
+	requireImage(ctx, req, resp)
 	if key.IsNull() || strings.TrimSpace(key.ValueString()) == "" {
 		resp.Diagnostics.AddAttributeError(path.Root("ssh_key_id"), "ssh_key_id is required to create an instance",
 			"Images have no password login, so a new instance needs an SSH key to log in with. Set ssh_key_id to the id of a pantechdynamics_ssh_key (or one from pantechdynamics_ssh_key data source).")
+	}
+}
+
+// validateImageChoice checks the image, user data and app combinations the
+// API refuses (IMAGE_REFERENCE_CONFLICT, APP_IMAGE_MISMATCH,
+// APP_USER_DATA_CONFLICT), before an order can be placed.
+func (r *Resource) validateImageChoice(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var imageSlug, imageID, appSlug, userData types.String
+	var encrypted types.Bool
+	var appSettings types.Object
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("image_slug"), &imageSlug)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("image_id"), &imageID)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("app_slug"), &appSlug)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("user_data"), &userData)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("encrypted"), &encrypted)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("app_settings"), &appSettings)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if !imageSlug.IsNull() && !imageID.IsNull() {
+		resp.Diagnostics.AddAttributeError(path.Root("image_id"), "Set image_slug or image_id, not both",
+			"image_id names an image by its id (such as a custom image, cimg_...) instead of image_slug. Remove one of them.")
+	}
+	if !appSettings.IsNull() && appSlug.IsNull() {
+		resp.Diagnostics.AddAttributeError(path.Root("app_settings"), "app_settings needs app_slug",
+			"app_settings configures a one-click app. Set app_slug, or remove app_settings.")
+	}
+	if appSlug.IsNull() {
+		return
+	}
+	if !imageID.IsNull() {
+		resp.Diagnostics.AddAttributeError(path.Root("image_id"), "image_id cannot be used with app_slug",
+			"A one-click app installs on its own image. Remove image_id; leave image_slug out too, or set it to the app's image_slug from pantechdynamics_apps.")
+	}
+	if !userData.IsNull() {
+		resp.Diagnostics.AddAttributeError(path.Root("user_data"), "user_data cannot be used with app_slug",
+			"A one-click app's installer is the instance's first-boot user data. Remove user_data, or remove app_slug and install the software yourself with user_data.")
+	}
+	if !encrypted.IsNull() && !encrypted.IsUnknown() && encrypted.ValueBool() {
+		resp.Diagnostics.AddAttributeError(path.Root("encrypted"), "encrypted cannot be used with app_slug",
+			"One-click apps install on their own plain image. Remove encrypted, or remove app_slug.")
+	}
+}
+
+// imageIDValidator rejects values that cannot be an image id, such as a
+// slug put in the wrong attribute.
+type imageIDValidator struct{}
+
+func (imageIDValidator) Description(context.Context) string {
+	return "must be an image id from pantechdynamics_image or pantechdynamics_images"
+}
+
+func (v imageIDValidator) MarkdownDescription(ctx context.Context) string { return v.Description(ctx) }
+
+func (imageIDValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	v := req.ConfigValue.ValueString()
+	if !imageIDPattern.MatchString(v) {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid image id",
+			fmt.Sprintf("%q is not an image id. Ids look like cimg_06gk3x9tq7m2v8r4y1c5d0zp8w (a custom image). To use a catalogue image by its slug, such as ubuntu-24-04, set image_slug instead.", v))
+	}
+}
+
+// imageIDPattern is a prefixed id: a lower-case prefix, an underscore and
+// letters or digits.
+var imageIDPattern = regexp.MustCompile(`^[a-z]+_[A-Za-z0-9]+$`)
+
+// requireImage refuses a create that names no image: image_slug and
+// image_id are optional only because app_slug brings its own image. It
+// runs on creates only; an existing instance has them in state.
+func requireImage(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Config.Raw.IsNull() {
+		return
+	}
+	var imageSlug, imageID, appSlug types.String
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("image_slug"), &imageSlug)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("image_id"), &imageID)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("app_slug"), &appSlug)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if imageSlug.IsNull() && imageID.IsNull() && appSlug.IsNull() {
+		resp.Diagnostics.AddAttributeError(path.Root("image_slug"), "An image is required to create an instance",
+			"Set image_slug to a catalogue image (pantechdynamics_images), image_id to one of your custom images (pantechdynamics_image), or app_slug to a one-click app (pantechdynamics_apps), which brings its own image.")
 	}
 }
