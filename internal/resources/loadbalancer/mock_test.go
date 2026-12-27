@@ -26,7 +26,7 @@ type mockLBs struct {
 	n   int
 }
 
-func newMockLBs(t *testing.T) (*mockLBs, *mockapi.Server) {
+func newMockLBs(t *testing.T) *mockapi.Server {
 	m := &mockLBs{lbs: map[string]*client.LoadBalancer{}}
 	s := mockapi.New(t)
 	gone := mockapi.Problem(404, "RESOURCE_NOT_FOUND", "No resource matches this request.")
@@ -97,7 +97,7 @@ func newMockLBs(t *testing.T) (*mockLBs, *mockapi.Server) {
 	s.Handle(http.MethodGet, "/operations/{id}", func(r *mockapi.Request) (int, any) {
 		return 200, map[string]any{"id": r.Vars["id"], "status": "succeeded"}
 	})
-	return m, s
+	return s
 }
 
 func strPtr(s string) *string { return &s }
@@ -148,7 +148,7 @@ const wafDetect = `
 // shows a change.
 func TestLoadBalancerSecurityAgainstAMockAPI(t *testing.T) {
 	mockapi.RequireTerraform(t)
-	_, s := newMockLBs(t)
+	s := newMockLBs(t)
 	const addr = "pantechdynamics_load_balancer.web"
 
 	resource.UnitTest(t, resource.TestCase{
@@ -216,7 +216,7 @@ func TestLoadBalancerSecurityAgainstAMockAPI(t *testing.T) {
 // reported on that block.
 func TestLoadBalancerWAFNeedsAWAFCapableAppliance(t *testing.T) {
 	mockapi.RequireTerraform(t)
-	_, s := newMockLBs(t)
+	s := newMockLBs(t)
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: mockapi.Factories(),
 		Steps: []resource.TestStep{

@@ -343,7 +343,7 @@ func fromSecurity(ctx context.Context, prev model, lb *client.LoadBalancer, m *m
 		m.Appliance = v
 	}
 	state := wafOff
-	var reported, down types.String = types.StringNull(), types.StringNull()
+	reported, down := types.StringNull(), types.StringNull()
 	if lb.WAFStatus != nil {
 		state = lb.WAFStatus.State
 		reported, down = resourcekit.Timestamp(lb.WAFStatus.ReportedAt), resourcekit.Timestamp(lb.WAFStatus.EngineDownSince)

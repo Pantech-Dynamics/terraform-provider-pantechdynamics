@@ -75,7 +75,7 @@ func TestCatalogueDataSourcesRefuseBadInput(t *testing.T) {
 	mockapi.RequireTerraform(t)
 	mockapi.New(t)
 	for cfg, want := range map[string]string{
-		"data \"pantechdynamics_ip_preset\" \"x\" {\n  name = \"akamai\"\n}": "cloudflare",
+		"data \"pantechdynamics_ip_preset\" \"x\" {\n  name = \"akamai\"\n}":  "cloudflare",
 		"data \"pantechdynamics_rate_card\" \"x\" {\n  currency = \"EUR\"\n}": "NGN",
 	} {
 		resource.UnitTest(t, resource.TestCase{
