@@ -56,6 +56,7 @@ import (
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/functionschedule"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/functionsecret"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/goal"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/image"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/instance"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/kubernetesaddon"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/kubernetescluster"
@@ -259,6 +260,7 @@ func (p *PantechDynamicsProvider) Resources(_ context.Context) []func() resource
 		objectstoragekey.New,
 		objectstoragesettings.New,
 		registrytoken.New,
+		image.New,
 		instance.New,
 		kubernetescluster.New,
 		kubernetesnodepool.New,

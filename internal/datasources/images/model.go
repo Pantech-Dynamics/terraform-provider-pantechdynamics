@@ -24,6 +24,22 @@ type imageModel struct {
 
 	AgentZones     []types.String `tfsdk:"agent_zones"`
 	DynamicIPZones []types.String `tfsdk:"dynamic_ip_zones"`
+
+	Visibility    types.String `tfsdk:"visibility"`
+	Description   types.String `tfsdk:"description"`
+	Status        types.String `tfsdk:"status"`
+	SizeBytes     types.Int64  `tfsdk:"size_bytes"`
+	MinDiskGB     types.Int64  `tfsdk:"min_disk_gb"`
+	SourceImageID types.String `tfsdk:"source_image_id"`
+}
+
+// visibility is the image's visibility; an older API that does not send it
+// lists only the catalogue.
+func visibility(img client.Image) string {
+	if img.Visibility == "" {
+		return "public"
+	}
+	return img.Visibility
 }
 
 func stringValues(in []string) []types.String {
@@ -54,6 +70,13 @@ func fromAPIResponse(images []client.Image) model {
 
 			AgentZones:     stringValues(img.AgentZoneList()),
 			DynamicIPZones: stringValues(img.DynamicIPZoneList()),
+
+			Visibility:    types.StringValue(visibility(img)),
+			Description:   types.StringPointerValue(img.Description),
+			Status:        types.StringPointerValue(img.Status),
+			SizeBytes:     types.Int64PointerValue(img.SizeBytes),
+			MinDiskGB:     types.Int64PointerValue(img.MinDiskGB),
+			SourceImageID: types.StringPointerValue(img.SourceImageID),
 		})
 	}
 	return m

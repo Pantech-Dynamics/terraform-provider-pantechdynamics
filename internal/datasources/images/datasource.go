@@ -41,7 +41,7 @@ func (d *DataSource) Metadata(_ context.Context, req datasource.MetadataRequest,
 // Schema describes the attributes.
 func (d *DataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Lists the operating system images available for instances. Use an image's slug as the image when creating an instance, and check that its zones include the zone you are creating in. Encrypted images have encrypted set to true.",
+		Description: "Lists the operating system images available for instances: the catalogue, and, where custom images are enabled for your organization, your own custom images (visibility \"private\"). Use a catalogue image's slug as image_slug, or a custom image's id as image_id, when creating an instance, and check that its zones include the zone you are creating in. Encrypted images have encrypted set to true.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Description: "Always \"images\". Present because every data source needs an id.",
@@ -87,6 +87,15 @@ func imageAttributes() map[string]schema.Attribute {
 			ElementType: types.StringType,
 			Description: "Zones where an instance from this image can have a dynamic IP (dynamic_ip on pantechdynamics_instance, or pantechdynamics_dynamic_ip). The same as agent_zones, and empty for an image the agent runs on that a dynamic IP is not offered on (Ubuntu 20.04 and 22.04, CentOS Stream 9 and 10, Rocky Linux 8 and openSUSE Leap 15.5).",
 		},
+		"visibility": schema.StringAttribute{
+			Computed:    true,
+			Description: "\"public\" for a catalogue image, \"private\" for one of your organization's custom images (pantechdynamics_image). Launch a custom image with its id as image_id on pantechdynamics_instance.",
+		},
+		"description":     schema.StringAttribute{Computed: true, Description: "A custom image's description; null for a catalogue image."},
+		"status":          schema.StringAttribute{Computed: true, Description: "A custom image's status: \"creating\", \"available\" (it can be launched), \"failed\" or \"deleting\". Null for a catalogue image."},
+		"size_bytes":      schema.Int64Attribute{Computed: true, Description: "A custom image's stored size in bytes, which is billed per GiB-month at the snapshot rate. Null for a catalogue image."},
+		"min_disk_gb":     schema.Int64Attribute{Computed: true, Description: "The smallest plan disk, in GB, a custom image fits on. Null for a catalogue image."},
+		"source_image_id": schema.StringAttribute{Computed: true, Description: "The catalogue image a custom image was made from; its minimums and agent support apply. Null for a catalogue image."},
 	}
 }
 
