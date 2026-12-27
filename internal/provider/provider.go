@@ -29,6 +29,7 @@ import (
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/regions"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/resourcemap"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/sharedbuckets"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/tunnels"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/webhookeventtypes"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/accesspolicy"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/accesspolicyattachment"
@@ -75,6 +76,9 @@ import (
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/sshkey"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/subnet"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/team"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/tunnel"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/tunnelcredential"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/tunneldomain"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/volume"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/webhook"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -274,6 +278,9 @@ func (p *PantechDynamicsProvider) Resources(_ context.Context) []func() resource
 		snapshotschedule.New,
 		sshkey.New,
 		subnet.New,
+		tunnel.New,
+		tunneldomain.New,
+		tunnelcredential.New,
 		team.New,
 		team.NewMembership,
 		volume.New,
@@ -333,6 +340,8 @@ func (p *PantechDynamicsProvider) DataSources(_ context.Context) []func() dataso
 		regions.New,
 		regions.NewSingle,
 		sharedbuckets.New,
+		tunnels.New,
+		tunnels.NewSummary,
 		webhookeventtypes.New,
 	}
 }
