@@ -154,7 +154,7 @@ func (p *PantechDynamicsProvider) Schema(_ context.Context, _ provider.SchemaReq
 		Description: "Manage Pantech Dynamics cloud resources.",
 		Attributes: map[string]schema.Attribute{
 			"base_url": schema.StringAttribute{
-				Description: "Base URL of the Pantech Dynamics public API, including the /public/v1 prefix: https://api.pantechdynamics.com/public/v1 in production. It must use https, so the API key is never sent unencrypted (plain http is accepted only for localhost, 127.0.0.1 or ::1). A wrong prefix makes every call fail with 404 GATEWAY_NO_ROUTE. Can also be set with the " + envBaseURL + " environment variable.",
+				Description: "Base URL of the Pantech Dynamics public API, including the /public/v1 prefix: https://api.pantechdynamics.com/public/v1 in production. It must use https, so the API key is never sent unencrypted (plain http is accepted only for a loopback address on the same machine, for local testing). A wrong prefix makes every call fail with 404 GATEWAY_NO_ROUTE. Can also be set with the " + envBaseURL + " environment variable.",
 				Optional:    true,
 			},
 			"api_key": schema.StringAttribute{
