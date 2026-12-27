@@ -195,7 +195,7 @@ func TestLoadBalancerSecurityCalls(t *testing.T) {
 	t.Run("put sends every list, empty or not", func(t *testing.T) {
 		c, seen := recordingServer(t, 202, `{"operation_id":"op_1","resource_id":"lb_1","status":"submitted"}`)
 		_, err := c.SetLoadBalancerSecurity(context.Background(), "lb_1", LoadBalancerSecurity{
-			WAF: &LoadBalancerWAF{Mode: "detect", Paranoia: 1, DisabledRuleIDs: []int64{}, Exclusions: []LoadBalancerWAFExclusion{}},
+			WAF:        &LoadBalancerWAF{Mode: "detect", Paranoia: 1, DisabledRuleIDs: []int64{}, Exclusions: []LoadBalancerWAFExclusion{}},
 			RateLimits: []LoadBalancerRateLimit{}, IPAllow: []string{}, IPDeny: []string{"203.0.113.0/24"}, CIDRPresets: []string{},
 		})
 		if err != nil {
