@@ -5,6 +5,7 @@
 BREAKING CHANGES:
 
 - `pantechdynamics_database`: `storage_tier` and `provisioned_iops` are removed, and so is `provisioned_iops` of `pantechdynamics_database_engines`: the provisioned-IOPS storage tier is no longer offered. Remove them from your configuration. Databases that already have the tier keep it.
+- `base_url` must use https, so the API key is never sent unencrypted. Plain `http://` is refused with an error on `base_url` that says how to fix it, except for `localhost`, `127.0.0.1` and `::1` (local development and tests). The provider also no longer follows HTTP redirects: the API never sends one, and following it could send the API key to another address.
 - The provider binary now serves its published address, `registry.terraform.io/Pantech-Dynamics/pantechdynamics` (it announced `pantechdynamics/pantechdynamics`). Installs from the registry are unaffected. If you build the provider yourself and use `dev_overrides` in `~/.terraformrc`, key the override by `"Pantech-Dynamics/pantechdynamics"`.
 
 FEATURES:
@@ -26,6 +27,9 @@ ENHANCEMENTS:
 - `pantechdynamics_load_balancer`: a create or update the API refuses field by field (`INVALID_NAME`, `INVALID_ALGORITHM`, `INVALID_PORT`, `INVALID_CIDR`, `TOO_MANY_CIDRS`, `IPV6_NOT_SUPPORTED` and the security codes) now reports each field on its own attribute or block, with the code and request id.
 - `pantechdynamics_security_group`: a rule can take `source_preset = "cloudflare"` instead of `cidr`, to accept traffic only from Cloudflare's ranges, kept current by the platform. The API stores one rule per range; the plan shows the one rule you wrote, and the platform's updates to the ranges never show as a change.
 - `pantechdynamics_images` and `pantechdynamics_image`: your organization's custom images are listed with `visibility = "private"`, `description`, `status`, `size_bytes`, `min_disk_gb` and `source_image_id`. `pantechdynamics_image` looks an image up by `slug`, `id` or `name`.
+- `pantechdynamics_disk_offerings`: each offering reports `monthly_price_minor` (a 730-hour month, per gigabyte for a customized offering), and the optional `currency` argument (`NGN` or `USD`) prices them in that currency instead of your organization's.
+- `pantechdynamics_instance` (data source): `user_data_present` and `custom_image_id`, as on the resource. The user data itself is never returned.
+- Programs that embed the provider (such as a bridge that generates another tool's provider from it) can import `github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/provider`: `provider.New(version)` is the provider Terraform runs, and `provider.NewWithUserAgent(version, product)` also puts the program's own product token (for example `pulumi-pantech/1.0.0`) in front of the provider's in the User-Agent. Terraform users see no change.
 - `pantechdynamics_iam_actions`: `destructive` marks actions that delete or revoke something; an AI app's API key needs the delete scope for them, and the managed policy `pol_pantech_deny_delete` denies them. Access policies accept the new actions (`images:*`, `tunnels:*` including `tunnels:ManageDomains`, `tunnels:RemoveDomain`, `tunnels:ManageCredentials`, `tunnels:RevokeCredential`, `load_balancers:UpdateSecurity`, `load_balancers:ReadWafEvents`, `instances:AppCredentials`), checked against the live catalogue as before, and can be attached as the new managed policies `pol_pantech_tunnel_manager`, `pol_pantech_registry_admin` and `pol_pantech_webhook_manager`.
 
 NOTES:
