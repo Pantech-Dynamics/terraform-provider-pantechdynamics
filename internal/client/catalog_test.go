@@ -189,3 +189,16 @@ func TestListDiskOfferings(t *testing.T) {
 		t.Fatalf("local = %+v", local)
 	}
 }
+
+func TestListDiskOfferingsInCurrency(t *testing.T) {
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/disk-offerings" || r.URL.Query().Get("currency") != "USD" {
+			t.Errorf("request = %s", r.URL)
+		}
+		_, _ = w.Write([]byte(`{"data":[{"slug":"small-5gb","name":"Small","size_gb":5,"custom_size":false,"storage_type":"shared","currency":"USD","hourly_price_minor":1,"monthly_price_minor":73}],"next_cursor":null}`))
+	})
+	offerings, err := c.ListDiskOfferingsInCurrency(context.Background(), "USD")
+	if err != nil || len(offerings) != 1 || offerings[0].Currency != "USD" || offerings[0].MonthlyPriceMinor != 73 {
+		t.Fatalf("offerings = %+v, err = %v", offerings, err)
+	}
+}

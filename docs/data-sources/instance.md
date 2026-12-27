@@ -35,6 +35,7 @@ output "app_private_address" {
 ### Read-Only
 
 - `created_at` (String) When the instance was created, in RFC 3339 UTC, to the second.
+- `custom_image_id` (String) Custom image (cimg_...) the instance was created or last rebuilt from, or null when it runs a catalogue image.
 - `deletion_protection` (Boolean) Whether deletion of the instance is refused (set by Pantech support).
 - `desired_state` (String) "running" or "stopped", as last requested.
 - `encrypted` (Boolean) Whether the instance's disk is encrypted at rest.
@@ -48,4 +49,5 @@ output "app_private_address" {
 - `security_group_id` (String) Security group of a standard instance.
 - `subnet_id` (String) VPC subnet of the instance, or null for a standard instance.
 - `tags` (Map of String) Key and value labels of the instance.
+- `user_data_present` (Boolean) Whether the instance was created, or last rebuilt, with a first-boot user data script. The script itself is never returned: it may hold secrets.
 - `zone` (String) Zone the instance is in.
