@@ -3,12 +3,12 @@
 page_title: "pantechdynamics_access_policy Data Source - pantechdynamics"
 subcategory: ""
 description: |-
-  Looks up one access policy by id or name: one of your organization's, or a Pantech-managed one such as pol_pantech_developer or pol_pantech_read_only, for example to attach it with pantechdynamics_access_policy_attachment or to reuse its statements.
+  Looks up one access policy by id or name: one of your organization's, or a Pantech-managed one such as pol_pantech_developer, pol_pantech_read_only, pol_pantech_tunnel_manager (tunnels, their domains and credentials), pol_pantech_registry_admin (the container registry), pol_pantech_webhook_manager (webhooks) or pol_pantech_deny_delete (denies every destructive action), for example to attach it with pantechdynamics_access_policy_attachment or to reuse its statements.
 ---
 
 # pantechdynamics_access_policy (Data Source)
 
-Looks up one access policy by id or name: one of your organization's, or a Pantech-managed one such as pol_pantech_developer or pol_pantech_read_only, for example to attach it with pantechdynamics_access_policy_attachment or to reuse its statements.
+Looks up one access policy by id or name: one of your organization's, or a Pantech-managed one such as pol_pantech_developer, pol_pantech_read_only, pol_pantech_tunnel_manager (tunnels, their domains and credentials), pol_pantech_registry_admin (the container registry), pol_pantech_webhook_manager (webhooks) or pol_pantech_deny_delete (denies every destructive action), for example to attach it with pantechdynamics_access_policy_attachment or to reuse its statements.
 
 ## Example Usage
 

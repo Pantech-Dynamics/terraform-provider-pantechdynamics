@@ -3,12 +3,12 @@
 page_title: "pantechdynamics_images Data Source - pantechdynamics"
 subcategory: ""
 description: |-
-  Lists the operating system images available for instances. Use an image's slug as the image when creating an instance, and check that its zones include the zone you are creating in. Encrypted images have encrypted set to true.
+  Lists the operating system images available for instances: the catalogue, and, where custom images are enabled for your organization, your own custom images (visibility "private"). Use a catalogue image's slug as image_slug, or a custom image's id as image_id, when creating an instance, and check that its zones include the zone you are creating in. Encrypted images have encrypted set to true.
 ---
 
 # pantechdynamics_images (Data Source)
 
-Lists the operating system images available for instances. Use an image's slug as the image when creating an instance, and check that its zones include the zone you are creating in. Encrypted images have encrypted set to true.
+Lists the operating system images available for instances: the catalogue, and, where custom images are enabled for your organization, your own custom images (visibility "private"). Use a catalogue image's slug as image_slug, or a custom image's id as image_id, when creating an instance, and check that its zones include the zone you are creating in. Encrypted images have encrypted set to true.
 
 ## Example Usage
 
@@ -47,11 +47,17 @@ output "encrypted_images" {
 Read-Only:
 
 - `agent_zones` (List of String) Zones where an instance from this image can have the Pantech agent (agent_enabled in the API). Every zone in zones for a Linux image the agent runs on; for Windows Server, only the zones where its image sets the agent up on first boot; empty otherwise.
+- `description` (String) A custom image's description; null for a catalogue image.
 - `dynamic_ip_zones` (List of String) Zones where an instance from this image can have a dynamic IP (dynamic_ip on pantechdynamics_instance, or pantechdynamics_dynamic_ip). The same as agent_zones, and empty for an image the agent runs on that a dynamic IP is not offered on (Ubuntu 20.04 and 22.04, CentOS Stream 9 and 10, Rocky Linux 8 and openSUSE Leap 15.5).
 - `encrypted` (Boolean) True for an encrypted image: the instance's disk, its snapshots and backups are encrypted at rest, each instance with its own key. Encrypted images are listed only once encrypted VMs are enabled for your organization (on request).
 - `encrypted_variant_of` (String) On an encrypted image, the slug of the plain image it is the encrypted variant of, for example "ubuntu-24-04" for "ubuntu-24-04-encrypted". Null on a plain image.
 - `id` (String) Identifier of the image.
+- `min_disk_gb` (Number) The smallest plan disk, in GB, a custom image fits on. Null for a catalogue image.
 - `name` (String) Operating system name, for example Ubuntu.
+- `size_bytes` (Number) A custom image's stored size in bytes, which is billed per GiB-month at the snapshot rate. Null for a catalogue image.
 - `slug` (String) Stable short name of the image, used when creating an instance.
+- `source_image_id` (String) The catalogue image a custom image was made from; its minimums and agent support apply. Null for a catalogue image.
+- `status` (String) A custom image's status: "creating", "available" (it can be launched), "failed" or "deleting". Null for a catalogue image.
 - `version` (String) Operating system version, for example 24.04 LTS.
+- `visibility` (String) "public" for a catalogue image, "private" for one of your organization's custom images (pantechdynamics_image). Launch a custom image with its id as image_id on pantechdynamics_instance.
 - `zones` (List of String) Zones the image can be used in.

@@ -16,3 +16,12 @@ data "pantechdynamics_image" "ubuntu_encrypted" {
 output "ubuntu_encrypted_zones" {
   value = data.pantechdynamics_image.ubuntu_encrypted.zones
 }
+
+# One of your custom images, by name or id, to launch with image_id.
+data "pantechdynamics_image" "golden" {
+  name = "web-golden-2026-12"
+}
+
+output "golden_image_id" {
+  value = data.pantechdynamics_image.golden.id
+}

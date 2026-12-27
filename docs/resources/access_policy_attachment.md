@@ -3,12 +3,12 @@
 page_title: "pantechdynamics_access_policy_attachment Resource - pantechdynamics"
 subcategory: ""
 description: |-
-  Attaches an access policy, your own or a Pantech-managed one (pol_pantech_*), to a member or a team. Every argument replaces the attachment. Destroying it detaches the policy. At most 10 policies per member and per team. Only an owner may attach a policy to an admin, or to a team holding one.
+  Attaches an access policy, your own or a Pantech-managed one (pol_pantech_*, such as pol_pantech_tunnel_manager to let a team run tunnels without other rights), to a member or a team. Every argument replaces the attachment. Destroying it detaches the policy. At most 10 policies per member and per team. Only an owner may attach a policy to an admin, or to a team holding one.
 ---
 
 # pantechdynamics_access_policy_attachment (Resource)
 
-Attaches an access policy, your own or a Pantech-managed one (pol_pantech_*), to a member or a team. Every argument replaces the attachment. Destroying it detaches the policy. At most 10 policies per member and per team. Only an owner may attach a policy to an admin, or to a team holding one.
+Attaches an access policy, your own or a Pantech-managed one (pol_pantech_*, such as pol_pantech_tunnel_manager to let a team run tunnels without other rights), to a member or a team. Every argument replaces the attachment. Destroying it detaches the policy. At most 10 policies per member and per team. Only an owner may attach a policy to an admin, or to a team holding one.
 
 ## Example Usage
 

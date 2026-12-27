@@ -110,3 +110,68 @@ output "shop_url" {
 output "shop_address" {
   value = pantechdynamics_load_balancer.shop.public_ip_address
 }
+
+# Protect an HTTPS site with the web application firewall, rate limits and IP
+# rules. The WAF needs a load balancer built for it, so add the waf block when
+# you create the load balancer: turning it on later is refused at plan time.
+# Start in "detect" mode, read the WAF events in the console, add exclusions for
+# false positives, then switch to "block". The WAF (and country rules) is billed
+# per hour while it is on; rate limits, IP lists and trusted proxies are free.
+resource "pantechdynamics_load_balancer" "protected" {
+  name           = "shop-protected"
+  zone_id        = "af-abj-1"
+  protocol       = "https"
+  public_port    = 443
+  certificate_id = pantechdynamics_certificate.shop.id
+  instance_ids   = pantechdynamics_instance.app[*].id
+
+  waf {
+    mode     = "detect" # then "block"
+    paranoia = 1
+
+    # A false positive on the CMS editor: switch two rules off there only.
+    exclusion {
+      path_prefix = "/wp-admin/"
+      rule_ids    = [942190, 941100]
+    }
+  }
+
+  # At most 10 logins a minute from one address.
+  rate_limit {
+    path_prefix    = "/login"
+    requests       = 10
+    window_seconds = 60
+  }
+
+  ip_allow = ["203.0.113.0/24"]   # your office: never rate limited
+  ip_deny  = ["198.51.100.23/32"] # always refused
+
+  geo {
+    block_countries = ["KP"]
+  }
+}
+
+# Behind Cloudflare: read the visitor's address from CF-Connecting-IP, and let
+# only Cloudflare connect at all.
+resource "pantechdynamics_load_balancer" "behind_cloudflare" {
+  name           = "shop-cf"
+  zone_id        = "af-abj-1"
+  protocol       = "https"
+  public_port    = 443
+  certificate_id = pantechdynamics_certificate.shop.id
+  instance_ids   = pantechdynamics_instance.app[*].id
+
+  trusted_proxies {
+    preset = "cloudflare"
+  }
+  cidr_presets = ["cloudflare"]
+
+  rate_limit {
+    requests       = 300
+    window_seconds = 60
+  }
+}
+
+output "waf_state" {
+  value = pantechdynamics_load_balancer.protected.waf_status.state
+}

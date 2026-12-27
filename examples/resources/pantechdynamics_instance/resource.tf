@@ -120,3 +120,54 @@ output "app_private_network_ip" {
 #   image_slug = "ubuntu-24-04-encrypted"
 #   ssh_key_id = pantechdynamics_ssh_key.admin.id
 # }
+
+# Cloud-init user data, run once at the first boot, after Pantech's own setup
+# (SSH key, hostname, agent). Keep it in its own file. It is sensitive: the API
+# never returns it, but Terraform keeps it in state, so fetch real secrets at
+# boot instead of writing them here. Changing it replaces the instance.
+#
+# cloud-init.yaml:
+#   #cloud-config
+#   packages: [nginx]
+#   runcmd:
+#     - systemctl enable --now nginx
+resource "pantechdynamics_instance" "web_init" {
+  name       = "web-init-1"
+  plan_slug  = "individual"
+  image_slug = "ubuntu-24-04"
+  ssh_key_id = pantechdynamics_ssh_key.admin.id
+  user_data  = file("${path.module}/cloud-init.yaml")
+}
+
+# Launch identical servers from your own custom image (pantechdynamics_image)
+# with image_id instead of image_slug. The plan's disk must be at least the
+# image's min_disk_gb, and the instance must be in the image's region.
+resource "pantechdynamics_instance" "from_image" {
+  count      = 2
+  name       = "golden-${count.index + 1}"
+  plan_slug  = "individual"
+  image_id   = pantechdynamics_image.golden.id
+  ssh_key_id = pantechdynamics_ssh_key.admin.id
+}
+
+# A one-click app, installed at the first boot on the app's own image (so no
+# image_slug). See pantechdynamics_apps for the slugs, minimum plans and ports.
+# For an app whose first visitor becomes the administrator, set
+# admin_access_cidr to your own public address: until you open the admin page,
+# only that address reaches it and SSH. The generated password of a
+# "preseeded" app is never read by Terraform; reveal it once in the console.
+resource "pantechdynamics_instance" "blog" {
+  name       = "blog-1"
+  plan_slug  = "individual"
+  app_slug   = "wordpress"
+  ssh_key_id = pantechdynamics_ssh_key.admin.id
+
+  app_settings = {
+    admin_access_cidr = "203.0.113.7"
+    domain            = "blog.example.com"
+  }
+}
+
+output "blog_url" {
+  value = pantechdynamics_instance.blog.app.url
+}

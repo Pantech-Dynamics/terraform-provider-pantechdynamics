@@ -23,3 +23,17 @@ resource "pantechdynamics_security_group" "web" {
     delete = "10m"
   }
 }
+
+# A web server behind Cloudflare: accept HTTPS only from Cloudflare's ranges,
+# which the platform keeps current, so nobody can bypass Cloudflare by calling
+# the server's address directly. The API stores one rule per range; Terraform
+# shows the one rule you wrote.
+resource "pantechdynamics_security_group" "behind_cloudflare" {
+  name = "web-behind-cloudflare"
+
+  rules = [
+    { direction = "ingress", protocol = "tcp", port_range = "443", source_preset = "cloudflare" },
+    { direction = "ingress", protocol = "tcp", port_range = "22", cidr = "203.0.113.0/24" },
+    { direction = "egress", protocol = "all", cidr = "0.0.0.0/0" },
+  ]
+}

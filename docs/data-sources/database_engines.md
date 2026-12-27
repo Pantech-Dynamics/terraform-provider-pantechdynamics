@@ -44,8 +44,10 @@ output "postgresql_storage" {
 
 Read-Only:
 
+- `default_eviction_policy` (String) Valkey: the eviction_policy a new database gets when it is left out ("noeviction"). Null for the SQL engines.
 - `display_name` (String) Name for display, for example "PostgreSQL".
 - `engine` (String) The value the database's engine argument takes, for example "postgresql".
+- `eviction_policies` (List of String) Valkey: the values eviction_policy accepts. Empty for the SQL engines.
 - `port` (Number) TCP port the engine listens on.
 - `storage` (Attributes List) Data disk sizes a new database of this engine may have, one entry per zone where it can be created and storage is offered. They bound storage_gb on pantechdynamics_database. (see [below for nested schema](#nestedatt--engines--storage))
 - `versions` (Attributes List) Version lines offered. Empty when the engine has none on offer. (see [below for nested schema](#nestedatt--engines--versions))
