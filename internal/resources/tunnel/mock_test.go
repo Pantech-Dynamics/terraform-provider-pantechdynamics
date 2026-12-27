@@ -326,8 +326,10 @@ func TestTunnelsAgainstAMockAPI(t *testing.T) {
 	if n := m.credCreates; n != 2 {
 		t.Errorf("%d credential creates, want 2", n)
 	}
+	// The mock numbers tunnels and credentials from one counter, and Terraform
+	// creates them in parallel, so the tunnel's id is the one recorded above.
 	var patch map[string]any
-	if err := json.Unmarshal(s.LastBody("PATCH /tunnels/tun_1"), &patch); err != nil || patch["description"] != "staging API v2" {
+	if err := json.Unmarshal(s.LastBody("PATCH /tunnels/"+tunnelID), &patch); err != nil || patch["description"] != "staging API v2" {
 		t.Errorf("tunnel patch = %v (%v)", patch, err)
 	}
 }
