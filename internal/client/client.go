@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -54,12 +55,48 @@ func WithMaxAttempts(n int) Option {
 	return func(c *Client) { c.retry.maxAttempts = max(n, 1) }
 }
 
+// WithUserAgentProduct puts a product token, such as "pulumi-pantech/1.2.0",
+// in front of the provider's own User-Agent, so a program that embeds the
+// provider is identified as itself. An empty product changes nothing.
+func WithUserAgentProduct(product string) Option {
+	return func(c *Client) {
+		if product != "" {
+			c.userAgent = product + " " + c.userAgent
+		}
+	}
+}
+
+// ValidUserAgentProduct reports whether product is a User-Agent product
+// token list: 1 to 200 visible ASCII characters and spaces, starting with a
+// visible character, so it can never split or inject a header.
+func ValidUserAgentProduct(product string) bool {
+	if product == "" || len(product) > 200 || product[0] == ' ' {
+		return false
+	}
+	for i := 0; i < len(product); i++ {
+		if b := product[i]; b < 0x20 || b > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
 // New validates the base URL and returns a Client. version is the provider
 // version and goes into the User-Agent.
+//
+// The base URL must use https, so the API key is never sent unencrypted;
+// plain http is accepted only for a loopback host (localhost, 127.0.0.0/8 or
+// ::1), for local development and tests.
 func New(baseURL, apiKey, version string, opts ...Option) (*Client, error) {
 	u, err := url.Parse(baseURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, fmt.Errorf("invalid base URL %q: expected an http(s) URL such as https://api.pantechdynamics.com/public/v1", baseURL)
+		return nil, fmt.Errorf("invalid base URL %q: expected an https URL such as https://api.pantechdynamics.com/public/v1", baseURL)
+	}
+	if u.Scheme == "http" && !isLoopbackHost(u.Hostname()) {
+		return nil, fmt.Errorf("base URL %q uses plain http, which would send the API key unencrypted: use https, such as https://api.pantechdynamics.com/public/v1 (http is allowed only for localhost, 127.0.0.1 or ::1)", baseURL)
+	}
+	if u.User != nil {
+		return nil, fmt.Errorf("base URL must not contain a user name or password: put the API key in api_key")
 	}
 	if apiKey == "" {
 		return nil, fmt.Errorf("API key must not be empty")
@@ -69,8 +106,13 @@ func New(baseURL, apiKey, version string, opts ...Option) (*Client, error) {
 		baseURL:   strings.TrimRight(baseURL, "/"),
 		apiKey:    apiKey,
 		userAgent: "terraform-provider-pantechdynamics/" + version,
-		http:      &http.Client{Timeout: defaultTimeout},
-		retry:     defaultRetryPolicy(),
+		http: &http.Client{
+			Timeout: defaultTimeout,
+			// The API never redirects. Following one could send the API key
+			// to another address, or over plain http.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+		retry: defaultRetryPolicy(),
 
 		pollInterval: defaultPollInterval,
 	}
@@ -78,6 +120,15 @@ func New(baseURL, apiKey, version string, opts ...Option) (*Client, error) {
 		opt(c)
 	}
 	return c, nil
+}
+
+// isLoopbackHost reports whether host is localhost or a loopback IP address.
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // requestSpec describes one logical request. It is built once and re-sent as is

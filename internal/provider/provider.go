@@ -110,6 +110,9 @@ type PantechDynamicsProvider struct {
 	// version is "dev" for local builds, "test" in acceptance tests, and the
 	// release version otherwise.
 	version string
+	// userAgentProduct, when set by an embedding program, goes in front of
+	// the provider's own User-Agent token.
+	userAgentProduct string
 }
 
 // providerModel maps the provider block in HCL to Go.
@@ -126,6 +129,19 @@ func New(version string) func() provider.Provider {
 	}
 }
 
+// NewWithUserAgent returns a provider factory whose API calls identify the
+// embedding program first: product is a User-Agent product token such as
+// "pulumi-pantech/1.0.0". An empty or invalid product is left out, so the
+// User-Agent is then exactly New's.
+func NewWithUserAgent(version, product string) func() provider.Provider {
+	if !client.ValidUserAgentProduct(product) {
+		product = ""
+	}
+	return func() provider.Provider {
+		return &PantechDynamicsProvider{version: version, userAgentProduct: product}
+	}
+}
+
 // Metadata sets the provider type name, which prefixes every resource name.
 func (p *PantechDynamicsProvider) Metadata(_ context.Context, _ provider.MetadataRequest, resp *provider.MetadataResponse) {
 	resp.TypeName = "pantechdynamics"
@@ -138,7 +154,7 @@ func (p *PantechDynamicsProvider) Schema(_ context.Context, _ provider.SchemaReq
 		Description: "Manage Pantech Dynamics cloud resources.",
 		Attributes: map[string]schema.Attribute{
 			"base_url": schema.StringAttribute{
-				Description: "Base URL of the Pantech Dynamics public API, including the /public/v1 prefix: https://api.pantechdynamics.com/public/v1 in production. A wrong prefix makes every call fail with 404 GATEWAY_NO_ROUTE. Can also be set with the " + envBaseURL + " environment variable.",
+				Description: "Base URL of the Pantech Dynamics public API, including the /public/v1 prefix: https://api.pantechdynamics.com/public/v1 in production. It must use https, so the API key is never sent unencrypted (plain http is accepted only for localhost, 127.0.0.1 or ::1). A wrong prefix makes every call fail with 404 GATEWAY_NO_ROUTE. Can also be set with the " + envBaseURL + " environment variable.",
 				Optional:    true,
 			},
 			"api_key": schema.StringAttribute{
@@ -163,7 +179,7 @@ func (p *PantechDynamicsProvider) Configure(ctx context.Context, req provider.Co
 		return
 	}
 
-	c, diags := newClient(cfg, p.version)
+	c, diags := newClient(cfg, p.version, client.WithUserAgentProduct(p.userAgentProduct))
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -177,7 +193,7 @@ func (p *PantechDynamicsProvider) Configure(ctx context.Context, req provider.Co
 // newClient resolves the settings (HCL first, then environment) and builds the
 // API client. It is separate from Configure so it can be tested without a
 // Terraform run.
-func newClient(cfg providerModel, version string) (*client.Client, diag.Diagnostics) {
+func newClient(cfg providerModel, version string, extra ...client.Option) (*client.Client, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
 	baseURL := valueOrEnv(cfg.BaseURL, envBaseURL)
@@ -201,7 +217,7 @@ func newClient(cfg providerModel, version string) (*client.Client, diag.Diagnost
 		return nil, diags
 	}
 
-	c, err := client.New(baseURL, apiKey, version, opts...)
+	c, err := client.New(baseURL, apiKey, version, append(opts, extra...)...)
 	if err != nil {
 		// client.New never echoes the API key in its errors.
 		diags.AddAttributeError(path.Root("base_url"), "Invalid provider configuration", err.Error())
