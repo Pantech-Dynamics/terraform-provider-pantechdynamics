@@ -70,7 +70,7 @@ output "serving" {
 - `id` (String) Identifier of the custom domain, starting with tud_.
 - `records` (Attributes List) The DNS records to publish, each with found reporting whether Pantech's last check saw it. (see [below for nested schema](#nestedatt--records))
 - `serving` (Boolean) True once the name is verified and has a certificate: the edges serve it.
-- `status` (String) "pending_verification", "verified" or "failed" (the records were not found within 72 hours: destroy and create it again).
+- `status` (String) "pending_verification", "verified" or "failed" (the records were not found within 72 hours, or the host name is verified on another tunnel: destroy and create it again).
 - `verification_deadline_at` (String) Until when Pantech keeps checking for the records, or null once verified.
 - `verified_at` (String) When both records were found, or null.
 

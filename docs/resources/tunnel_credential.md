@@ -52,7 +52,7 @@ output "ci_tunnel_secret" {
 - `enrollment_expires_at` (String) Until when enrollment_code can be used, or null.
 - `id` (String) Identifier of the credential, starting with tuc_.
 - `last_used_at` (String) When a client last logged in with it, or null.
-- `login_command` (String, Sensitive) The command that logs the client in on the machine. Sensitive, as it may carry the secret or code.
+- `login_command` (String, Sensitive) The command that logs the client in on the machine. With enrollment it carries the one-time code. Without, it never carries the secret: it reads it from the PANTECH_TUNNEL_CREDENTIAL environment variable on standard input, so set that variable from your secret store first. Kept sensitive either way.
 - `secret` (String, Sensitive) The long-lived secret (ptc_...), only without enrollment. Shown once by the API, so it exists only in Terraform state; null with enrollment or after an import.
 - `status` (String) "pending_enrollment" (the code was not used yet), "active" or "revoked". A credential revoked outside Terraform is removed from state, so the next plan makes a new one.
 

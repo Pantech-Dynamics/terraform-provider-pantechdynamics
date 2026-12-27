@@ -171,3 +171,37 @@ resource "pantechdynamics_instance" "blog" {
 output "blog_url" {
   value = pantechdynamics_instance.blog.app.url
 }
+
+# A one-click app in a VPC subnet. A subnet rule admits traffic to every server
+# in the subnet, not only the app's, so nothing is opened for the app and the
+# provider never adds subnet rules: app.required_subnet_rules lists what the app
+# needs, with present = false for the rules still missing. Safest is a subnet of
+# the app's own, as here; then add the missing rules yourself. To have Pantech
+# add exactly the missing rules instead, once you accept the subnet-wide effect,
+# run "pantech vm app subnet-rules <vm> --acknowledge-subnet-wide", or call
+# POST /public/v1/instances/{instance_id}/app/subnet-rules with
+# {"acknowledge_subnet_wide": true}. Rules added that way are removed with the
+# instance; rules you add here stay under Terraform.
+# resource "pantechdynamics_instance" "vpc_blog" {
+#   name       = "vpc-blog-1"
+#   plan_slug  = "individual"
+#   ssh_key_id = pantechdynamics_ssh_key.admin.id
+#   subnet_id  = pantechdynamics_subnet.vpc_blog.id
+#   app_slug   = "wordpress"
+#   app_settings = {
+#     admin_email = "ops@example.com"
+#     public_ip   = true # a static address, billed; it opens nothing by itself
+#   }
+# }
+#
+# resource "pantechdynamics_firewall_rule" "vpc_blog_https" {
+#   subnet_id  = pantechdynamics_subnet.vpc_blog.id
+#   number     = 5000
+#   protocol   = "tcp"
+#   port_start = 443
+#   cidr       = "0.0.0.0/0"
+# }
+#
+# output "vpc_blog_missing_subnet_rules" {
+#   value = [for r in coalesce(pantechdynamics_instance.vpc_blog.app.required_subnet_rules, []) : r if !r.present]
+# }

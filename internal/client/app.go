@@ -100,6 +100,31 @@ type InstanceApp struct {
 	InstallMinutes    int64             `json:"install_minutes"`
 	DocsURL           *string           `json:"docs_url"`
 	InstanceState     *string           `json:"instance_state"`
+	// VPC only (nil outside one): the subnet, whether it already admits
+	// every rule the app needs, and those rules. A subnet rule admits
+	// traffic to every server in the subnet, so the platform never adds
+	// them by itself.
+	SubnetID            *string                 `json:"subnet_id"`
+	SubnetAccess        *string                 `json:"subnet_access"`
+	RequiredSubnetRules []InstanceAppSubnetRule `json:"required_subnet_rules"`
+	// The subnet rules the platform added at the customer's request (an
+	// explicit API call this provider never makes).
+	AddedSubnetRuleIDs []string `json:"added_subnet_rule_ids"`
+}
+
+// InstanceAppSubnetRule is an ingress rule an app in a VPC subnet needs on
+// its subnet.
+type InstanceAppSubnetRule struct {
+	// A suggested free rule number; nil when the subnet already admits it.
+	Number    *int64 `json:"number"`
+	Direction string `json:"direction"`
+	Protocol  string `json:"protocol"`
+	PortStart int64  `json:"port_start"`
+	PortEnd   int64  `json:"port_end"`
+	Source    string `json:"source"`
+	Action    string `json:"action"`
+	Purpose   string `json:"purpose"`
+	Present   bool   `json:"present"`
 }
 
 // ListApps returns the one-click app catalogue.

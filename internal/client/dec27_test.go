@@ -282,6 +282,15 @@ func TestAppsAndRateCardAndIAM(t *testing.T) {
 			t.Fatal("InstanceApp must not carry a password")
 		}
 	})
+	t.Run("instance app in a VPC lists its subnet rules", func(t *testing.T) {
+		c, _ := recordingServer(t, 200, `{"instance_id":"vm_1","app_slug":"wordpress","firewall_managed":false,"public_ip_state":"requested","ports":[],"subnet_id":"sub_1","subnet_access":"not_configured","required_subnet_rules":[{"number":null,"direction":"ingress","protocol":"tcp","port_start":22,"port_end":22,"source":"203.0.113.7/32","action":"allow","purpose":"SSH","present":true},{"number":5000,"direction":"ingress","protocol":"tcp","port_start":443,"port_end":443,"source":"0.0.0.0/0","action":"allow","purpose":"Web","present":false}],"added_subnet_rule_ids":["fwr_9"]}`)
+		a, err := c.GetInstanceApp(context.Background(), "vm_1")
+		if err != nil || *a.SubnetID != "sub_1" || *a.SubnetAccess != "not_configured" || len(a.RequiredSubnetRules) != 2 ||
+			a.RequiredSubnetRules[0].Number != nil || *a.RequiredSubnetRules[1].Number != 5000 || a.RequiredSubnetRules[1].Present ||
+			len(a.AddedSubnetRuleIDs) != 1 {
+			t.Fatalf("a = %+v, err = %v", a, err)
+		}
+	})
 	t.Run("rate card", func(t *testing.T) {
 		c, _ := recordingServer(t, 200, `{"nominal_month_hours":730,"vat_rate_basis_points":750,"prices_include_vat":false,"meters":[{"meter":"waf","product":"networking","name":"WAF","kind":"charge","reference_quantity":1,"reference_unit":"hour","prices":[{"currency":"NGN","priced":true,"unit_price_micros":1000,"reference_amount_micros":1000,"reference_amount_minor":0}]}],"plans":[],"appliance_load_balancer":[{"currency":"NGN","priced":true,"amount_minor":100,"unpriced_reason":null}],"dns_free_zones":1,"kubernetes_control_plane_minor":0,"object_storage_monthly_minimum":[]}`)
 		rc, err := c.GetRateCard(context.Background())

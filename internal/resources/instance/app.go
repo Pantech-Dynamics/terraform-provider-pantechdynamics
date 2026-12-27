@@ -44,23 +44,39 @@ var appPortAttrTypes = map[string]attr.Type{
 	"source":  types.StringType,
 }
 
+var appSubnetRuleAttrTypes = map[string]attr.Type{
+	"number":     types.Int64Type,
+	"direction":  types.StringType,
+	"protocol":   types.StringType,
+	"port_start": types.Int64Type,
+	"port_end":   types.Int64Type,
+	"source":     types.StringType,
+	"action":     types.StringType,
+	"purpose":    types.StringType,
+	"present":    types.BoolType,
+}
+
 var appAttrTypes = map[string]attr.Type{
-	"name":               types.StringType,
-	"version":            types.StringType,
-	"admin_mode":         types.StringType,
-	"admin_username":     types.StringType,
-	"admin_email":        types.StringType,
-	"domain":             types.StringType,
-	"url":                types.StringType,
-	"password_available": types.BoolType,
-	"password_shown":     types.BoolType,
-	"admin_access_cidr":  types.StringType,
-	"admin_open":         types.BoolType,
-	"firewall_managed":   types.BoolType,
-	"public_ip_state":    types.StringType,
-	"ports":              types.ListType{ElemType: types.ObjectType{AttrTypes: appPortAttrTypes}},
-	"install_minutes":    types.Int64Type,
-	"docs_url":           types.StringType,
+	"name":                  types.StringType,
+	"version":               types.StringType,
+	"admin_mode":            types.StringType,
+	"admin_username":        types.StringType,
+	"admin_email":           types.StringType,
+	"domain":                types.StringType,
+	"url":                   types.StringType,
+	"password_available":    types.BoolType,
+	"password_shown":        types.BoolType,
+	"admin_access_cidr":     types.StringType,
+	"admin_open":            types.BoolType,
+	"firewall_managed":      types.BoolType,
+	"public_ip_state":       types.StringType,
+	"ports":                 types.ListType{ElemType: types.ObjectType{AttrTypes: appPortAttrTypes}},
+	"install_minutes":       types.Int64Type,
+	"docs_url":              types.StringType,
+	"subnet_id":             types.StringType,
+	"subnet_access":         types.StringType,
+	"required_subnet_rules": types.ListType{ElemType: types.ObjectType{AttrTypes: appSubnetRuleAttrTypes}},
+	"added_subnet_rule_ids": types.ListType{ElemType: types.StringType},
 }
 
 // appSchemaAttributes are the app_slug, app_settings and app attributes.
@@ -72,6 +88,7 @@ func appSchemaAttributes() map[string]schema.Attribute {
 			Description: "A one-click app to install on the instance's first boot, such as \"wordpress\", from the pantechdynamics_apps data source. " +
 				"The app's own image is used, so leave image_slug out (or set it to the app's image_slug); image_id, user_data and encrypted = true cannot be used with it. " +
 				"The plan must meet the app's minimums. Outside a VPC, an instance created without security_group_id gets a firewall of its own that opens the app's ports, with SSH only from your address. " +
+				"In a VPC subnet nothing is opened for you: a subnet rule admits traffic to every server in the subnet, so the platform never changes subnet rules by itself; app.required_subnet_rules lists what the app needs. " +
 				"The app's generated administrator password is never read by Terraform, so it never enters the state: reveal it once in the console, the CLI or the API. " +
 				"Changing it replaces the instance, which destroys its disk. Available where one-click apps are enabled for your organization.",
 			Optional:      true,
@@ -102,7 +119,7 @@ func appSchemaAttributes() map[string]schema.Attribute {
 					Validators: []validator.String{adminAccessCIDRValidator{}},
 				},
 				"public_ip": schema.BoolAttribute{
-					Description: "In a VPC subnet only: give the instance a static public address once it runs, and open the app's ports in the subnet's firewall. The address is billed as a static IP.",
+					Description: "In a VPC subnet only: give the instance a static public address once it runs. The address is billed as a static IP. It opens nothing by itself: the subnet's firewall must admit the app's ports (see app.required_subnet_rules).",
 					Optional:    true,
 				},
 			},
@@ -122,8 +139,8 @@ func appSchemaAttributes() map[string]schema.Attribute {
 				"password_shown":     computedBool("Whether the generated password has been revealed."),
 				"admin_access_cidr":  computedStr("The address range the admin page and SSH answer while the admin page is locked."),
 				"admin_open":         computedBool("Whether the admin page answers everyone. Until it does, only admin_access_cidr reaches it."),
-				"firewall_managed":   computedBool("Whether Pantech made and manages the firewall rules for the app."),
-				"public_ip_state":    computedStr("In a VPC with public_ip: \"pending\", \"requested\" or \"failed\"; \"none\" otherwise."),
+				"firewall_managed":   computedBool("Whether Pantech made and manages the instance's own firewall for the app. Always false in a VPC subnet, whose rules are yours."),
+				"public_ip_state":    computedStr("In a VPC with public_ip: \"pending\" until the instance runs, then \"requested\", or \"failed\" (attach an address yourself); \"none\" otherwise. The address opens nothing by itself: see required_subnet_rules."),
 				"ports": schema.ListNestedAttribute{
 					Computed:    true,
 					Description: "The firewall rules made for the app.",
@@ -135,6 +152,31 @@ func appSchemaAttributes() map[string]schema.Attribute {
 				},
 				"install_minutes": schema.Int64Attribute{Computed: true, Description: "About how long the first-boot install takes."},
 				"docs_url":        computedStr("The app's documentation."),
+				"subnet_id":       computedStr("The VPC subnet the instance is in; null outside a VPC."),
+				"subnet_access": computedStr("VPC only: \"configured_by_customer\" when the subnet already admits every rule in required_subnet_rules, \"not_configured\" otherwise " +
+					"(the app is then not reachable from the internet). Null outside a VPC."),
+				"required_subnet_rules": schema.ListNestedAttribute{
+					Computed: true,
+					Description: "VPC only (null outside one): the ingress rules the app needs on its subnet. A subnet rule admits traffic to every server in the subnet, not only this instance, " +
+						"so the platform never adds them by itself and this provider never asks it to. Add the missing ones (present = false) with pantechdynamics_firewall_rule, " +
+						"preferably narrowed or in a subnet of the app's own, or through the API, CLI or console, which ask you to acknowledge the subnet-wide effect first.",
+					NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
+						"number":     schema.Int64Attribute{Computed: true, Description: "A suggested free rule number (from 5000); null when the subnet already admits the rule."},
+						"direction":  computedStr("\"ingress\"."),
+						"protocol":   computedStr("\"tcp\"."),
+						"port_start": schema.Int64Attribute{Computed: true, Description: "The first port."},
+						"port_end":   schema.Int64Attribute{Computed: true, Description: "The last port."},
+						"source":     computedStr("The CIDR the rule admits: 0.0.0.0/0 or your address."),
+						"action":     computedStr("\"allow\"."),
+						"purpose":    computedStr("What the port is for, such as \"SSH\" or \"Web\"."),
+						"present":    computedBool("Whether the subnet already admits this traffic: an allow rule covers it and no lower-numbered deny rule takes any of its source first."),
+					}},
+				},
+				"added_subnet_rule_ids": schema.ListAttribute{
+					Computed:    true,
+					ElementType: types.StringType,
+					Description: "Subnet rules the platform added at your request through the API, CLI or console; they are removed when the instance is deleted. Empty when none.",
+				},
 			},
 		},
 	}
@@ -178,26 +220,67 @@ func appValue(a *client.InstanceApp) (types.Object, diag.Diagnostics) {
 	}
 	list, d := types.ListValue(types.ObjectType{AttrTypes: appPortAttrTypes}, ports)
 	diags.Append(d...)
+	rules, d := appSubnetRulesValue(a.RequiredSubnetRules)
+	diags.Append(d...)
+	added := make([]attr.Value, 0, len(a.AddedSubnetRuleIDs))
+	for _, id := range a.AddedSubnetRuleIDs {
+		added = append(added, types.StringValue(id))
+	}
+	addedList, d := types.ListValue(types.StringType, added)
+	diags.Append(d...)
 	obj, d := types.ObjectValue(appAttrTypes, map[string]attr.Value{
-		"name":               types.StringValue(a.AppName),
-		"version":            types.StringValue(a.AppVersion),
-		"admin_mode":         types.StringValue(a.AdminMode),
-		"admin_username":     types.StringPointerValue(a.AdminUsername),
-		"admin_email":        types.StringPointerValue(a.AdminEmail),
-		"domain":             types.StringPointerValue(a.Domain),
-		"url":                types.StringPointerValue(a.URL),
-		"password_available": types.BoolValue(a.PasswordAvailable),
-		"password_shown":     types.BoolValue(a.PasswordShown),
-		"admin_access_cidr":  types.StringPointerValue(a.AdminAccessCIDR),
-		"admin_open":         types.BoolValue(a.AdminOpen),
-		"firewall_managed":   types.BoolValue(a.FirewallManaged),
-		"public_ip_state":    types.StringValue(a.PublicIPState),
-		"ports":              list,
-		"install_minutes":    types.Int64Value(a.InstallMinutes),
-		"docs_url":           types.StringPointerValue(a.DocsURL),
+		"name":                  types.StringValue(a.AppName),
+		"version":               types.StringValue(a.AppVersion),
+		"admin_mode":            types.StringValue(a.AdminMode),
+		"admin_username":        types.StringPointerValue(a.AdminUsername),
+		"admin_email":           types.StringPointerValue(a.AdminEmail),
+		"domain":                types.StringPointerValue(a.Domain),
+		"url":                   types.StringPointerValue(a.URL),
+		"password_available":    types.BoolValue(a.PasswordAvailable),
+		"password_shown":        types.BoolValue(a.PasswordShown),
+		"admin_access_cidr":     types.StringPointerValue(a.AdminAccessCIDR),
+		"admin_open":            types.BoolValue(a.AdminOpen),
+		"firewall_managed":      types.BoolValue(a.FirewallManaged),
+		"public_ip_state":       types.StringValue(a.PublicIPState),
+		"ports":                 list,
+		"install_minutes":       types.Int64Value(a.InstallMinutes),
+		"docs_url":              types.StringPointerValue(a.DocsURL),
+		"subnet_id":             types.StringPointerValue(a.SubnetID),
+		"subnet_access":         types.StringPointerValue(a.SubnetAccess),
+		"required_subnet_rules": rules,
+		"added_subnet_rule_ids": addedList,
 	})
 	diags.Append(d...)
 	return obj, diags
+}
+
+// appSubnetRulesValue is required_subnet_rules: null outside a VPC (the API
+// sends null), a list otherwise.
+func appSubnetRulesValue(rs []client.InstanceAppSubnetRule) (types.List, diag.Diagnostics) {
+	elem := types.ObjectType{AttrTypes: appSubnetRuleAttrTypes}
+	if rs == nil {
+		return types.ListNull(elem), nil
+	}
+	var diags diag.Diagnostics
+	vals := make([]attr.Value, 0, len(rs))
+	for _, r := range rs {
+		v, d := types.ObjectValue(appSubnetRuleAttrTypes, map[string]attr.Value{
+			"number":     types.Int64PointerValue(r.Number),
+			"direction":  types.StringValue(r.Direction),
+			"protocol":   types.StringValue(r.Protocol),
+			"port_start": types.Int64Value(r.PortStart),
+			"port_end":   types.Int64Value(r.PortEnd),
+			"source":     types.StringValue(r.Source),
+			"action":     types.StringValue(r.Action),
+			"purpose":    types.StringValue(r.Purpose),
+			"present":    types.BoolValue(r.Present),
+		})
+		diags.Append(d...)
+		vals = append(vals, v)
+	}
+	list, d := types.ListValue(elem, vals)
+	diags.Append(d...)
+	return list, diags
 }
 
 // readApp reads the app of an instance created with one. An instance

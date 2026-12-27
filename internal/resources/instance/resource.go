@@ -612,6 +612,14 @@ func (r *Resource) Delete(ctx context.Context, req resource.DeleteRequest, resp 
 	}
 	if err := r.api.WaitForOperation(ctx, ref.OperationID, r.isGone(id)); err != nil {
 		addWaitError(&resp.Diagnostics, "Error deleting instance", id, err)
+		return
+	}
+	// A one-click app instance in a VPC with a public IP answers with the
+	// release of that address; the platform deletes the instance itself
+	// about a minute later. Wait for it to be gone, so resources it sits in
+	// (its subnet, its network) can be destroyed after it.
+	if err := r.api.WaitUntil(ctx, "instance "+id+" to be deleted", r.isGone(id)); err != nil {
+		addWaitError(&resp.Diagnostics, "Error deleting instance", id, err)
 	}
 }
 

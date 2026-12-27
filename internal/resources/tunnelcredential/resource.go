@@ -93,7 +93,7 @@ func (r *Resource) Schema(_ context.Context, _ resource.SchemaRequest, resp *res
 			},
 			"secret":          once("The long-lived secret (ptc_...), only without enrollment. Shown once by the API, so it exists only in Terraform state; null with enrollment or after an import."),
 			"enrollment_code": once("The one-time login code (XXXXX-XXXXX), only with enrollment, valid until enrollment_expires_at. Null otherwise or after an import."),
-			"login_command":   once("The command that logs the client in on the machine. Sensitive, as it may carry the secret or code."),
+			"login_command":   once("The command that logs the client in on the machine. With enrollment it carries the one-time code. Without, it never carries the secret: it reads it from the PANTECH_TUNNEL_CREDENTIAL environment variable on standard input, so set that variable from your secret store first. Kept sensitive either way."),
 			"status":          schema.StringAttribute{Description: "\"pending_enrollment\" (the code was not used yet), \"active\" or \"revoked\". A credential revoked outside Terraform is removed from state, so the next plan makes a new one.", Computed: true},
 			"enrollment_expires_at": schema.StringAttribute{
 				Description: "Until when enrollment_code can be used, or null.", Computed: true, PlanModifiers: keep,

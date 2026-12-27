@@ -98,7 +98,7 @@ func (r *Resource) Schema(_ context.Context, _ resource.SchemaRequest, resp *res
 					"found": schema.BoolAttribute{Computed: true, Description: "Whether the last check found it."},
 				}},
 			},
-			"status":                   schema.StringAttribute{Description: "\"pending_verification\", \"verified\" or \"failed\" (the records were not found within 72 hours: destroy and create it again).", Computed: true},
+			"status":                   schema.StringAttribute{Description: "\"pending_verification\", \"verified\" or \"failed\" (the records were not found within 72 hours, or the host name is verified on another tunnel: destroy and create it again).", Computed: true},
 			"serving":                  schema.BoolAttribute{Description: "True once the name is verified and has a certificate: the edges serve it.", Computed: true},
 			"verified_at":              schema.StringAttribute{Description: "When both records were found, or null.", Computed: true},
 			"verification_deadline_at": schema.StringAttribute{Description: "Until when Pantech keeps checking for the records, or null once verified.", Computed: true},
@@ -265,7 +265,7 @@ func attributeFor(field string) (path.Path, bool) {
 
 var hints = map[string]string{
 	client.CodeTunnelsNotEnabled:        "Pantech Tunnel is in closed beta and not enabled for your organization yet. Contact Pantech support to request access.",
-	"TUNNEL_DOMAIN_TAKEN":               "The host name is already on another tunnel. Remove it there first.",
+	"TUNNEL_DOMAIN_TAKEN":               "The host name is verified on another tunnel. Remove it there first.",
 	"TUNNEL_TAKEN_DOWN":                 "Pantech took this tunnel down, so no domain can be added to it.",
 	"TUNNEL_DOMAIN_INVALID":             "Use a host name of at least three labels, such as app.example.com, that is not under a Pantech domain.",
 	"TUNNEL_DOMAIN_CERTIFICATE_INVALID": "The certificate must be issued, belong to your organization and cover the host name. Check pantechdynamics_certificate's status and domains.",

@@ -12,6 +12,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/client"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/mockapi"
@@ -26,10 +27,14 @@ type mockInstances struct {
 	instances map[string]*client.Instance
 	apps      map[string]*client.InstanceApp
 	next      int
+	// releasing counts the reads left before a VPC app instance whose
+	// address is being released is deleted, the way the platform deletes
+	// it about a minute after the release.
+	releasing map[string]int
 }
 
 func newMockInstances(t *testing.T) (*mockInstances, *mockapi.Server) {
-	m := &mockInstances{instances: map[string]*client.Instance{}, apps: map[string]*client.InstanceApp{}}
+	m := &mockInstances{instances: map[string]*client.Instance{}, apps: map[string]*client.InstanceApp{}, releasing: map[string]int{}}
 	s := mockapi.New(t)
 	s.Handle(http.MethodGet, "/instances", func(*mockapi.Request) (int, any) {
 		m.mu.Lock()
@@ -69,6 +74,18 @@ func newMockInstances(t *testing.T) (*mockInstances, *mockapi.Server) {
 			m.apps[inst.ID] = &client.InstanceApp{InstanceID: inst.ID, AppSlug: req.AppSlug, AppName: "WordPress", AppVersion: "6.7",
 				AdminMode: "first_visitor", AdminAccessCIDR: strPtr("203.0.113.7/32"), FirewallManaged: true, PublicIPState: "none",
 				Ports: []client.InstanceAppPort{{Port: 443, Purpose: "https", Source: "0.0.0.0/0"}, {Port: 22, Purpose: "ssh", Source: "203.0.113.7/32"}}, InstallMinutes: 5}
+			if req.SubnetID != "" {
+				inst.SubnetID = strPtr(req.SubnetID)
+				a := m.apps[inst.ID]
+				a.FirewallManaged, a.PublicIPState = false, "requested"
+				a.SubnetID, a.SubnetAccess = strPtr(req.SubnetID), strPtr("not_configured")
+				suggested := int64(5000)
+				a.RequiredSubnetRules = []client.InstanceAppSubnetRule{
+					{Direction: "ingress", Protocol: "tcp", PortStart: 22, PortEnd: 22, Source: "203.0.113.7/32", Action: "allow", Purpose: "SSH", Present: true},
+					{Number: &suggested, Direction: "ingress", Protocol: "tcp", PortStart: 443, PortEnd: 443, Source: "0.0.0.0/0", Action: "allow", Purpose: "Web"},
+				}
+				a.AddedSubnetRuleIDs = []string{}
+			}
 		}
 		m.instances[inst.ID] = inst
 		return 202, map[string]any{"order_id": "ord_" + inst.ID, "instance_id": inst.ID, "status": "awaiting_payment", "amount_minor": 1504000, "currency": "NGN"}
@@ -83,6 +100,14 @@ func newMockInstances(t *testing.T) (*mockInstances, *mockapi.Server) {
 		inst, ok := m.instances[r.Vars["id"]]
 		if !ok {
 			return 404, mockapi.Problem(404, "RESOURCE_NOT_FOUND", "No resource matches this request.")
+		}
+		if left, releasing := m.releasing[inst.ID]; releasing {
+			if left <= 0 {
+				delete(m.releasing, inst.ID)
+				inst.DesiredState, inst.ObservedState = client.InstanceDeleted, client.InstanceDeleted
+			} else {
+				m.releasing[inst.ID] = left - 1
+			}
 		}
 		return 200, inst
 	})
@@ -102,10 +127,18 @@ func newMockInstances(t *testing.T) (*mockInstances, *mockapi.Server) {
 		if !ok {
 			return 404, mockapi.Problem(404, "RESOURCE_NOT_FOUND", "No resource matches this request.")
 		}
+		if a := m.apps[inst.ID]; a != nil && a.SubnetID != nil && a.PublicIPState == "requested" {
+			// The address is released first; the instance goes later.
+			m.releasing[inst.ID] = 3
+			return 202, map[string]any{"operation_id": "op_release_" + inst.ID, "resource_id": inst.ID, "status": "submitted"}
+		}
 		inst.DesiredState, inst.ObservedState = client.InstanceDeleted, client.InstanceDeleted
 		return 202, map[string]any{"operation_id": "op_del_" + inst.ID, "resource_id": inst.ID, "status": "submitted"}
 	})
 	s.Handle(http.MethodGet, "/operations/{id}", func(r *mockapi.Request) (int, any) {
+		if strings.HasPrefix(r.Vars["id"], "op_release_") {
+			return 200, map[string]any{"id": r.Vars["id"], "status": "succeeded", "kind": "delete_public_ip", "resource_type": "public_ip"}
+		}
 		return 200, map[string]any{"id": r.Vars["id"], "status": "succeeded", "kind": "delete"}
 	})
 	return m, s
@@ -240,6 +273,65 @@ func TestInstanceOneClickAppAgainstAMockAPI(t *testing.T) {
 	settings, _ := body["app_settings"].(map[string]any)
 	if body["app_slug"] != "wordpress" || body["image_slug"] != nil || settings["admin_access_cidr"] != "203.0.113.7" {
 		t.Errorf("create body = %v", body)
+	}
+}
+
+// A one-click app in a VPC subnet: the app block reports the subnet rules
+// the app needs (none is added by the provider), and destroy waits for the
+// instance the platform deletes after releasing its address, so the subnet
+// it sits in could be destroyed next.
+func TestInstanceVPCAppReportsSubnetRulesAndDestroyWaitsForTheInstance(t *testing.T) {
+	mockapi.RequireTerraform(t)
+	m, s := newMockInstances(t)
+	const addr = "pantechdynamics_instance.blog"
+	config := `
+resource "pantechdynamics_instance" "blog" {
+  name       = "blog"
+  plan_slug  = "starter"
+  app_slug   = "wordpress"
+  ssh_key_id = "sshk_1"
+  subnet_id  = "sub_1"
+  app_settings = {
+    admin_access_cidr = "203.0.113.7"
+    public_ip         = true
+  }
+}`
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: mockapi.Factories(),
+		CheckDestroy: func(*terraform.State) error {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			for id, i := range m.instances {
+				if i.ObservedState != client.InstanceDeleted {
+					return fmt.Errorf("destroy returned while instance %s is %s", id, i.ObservedState)
+				}
+			}
+			return nil
+		},
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(addr, "app.firewall_managed", "false"),
+					resource.TestCheckResourceAttr(addr, "app.subnet_id", "sub_1"),
+					resource.TestCheckResourceAttr(addr, "app.subnet_access", "not_configured"),
+					resource.TestCheckResourceAttr(addr, "app.required_subnet_rules.#", "2"),
+					resource.TestCheckResourceAttr(addr, "app.required_subnet_rules.0.present", "true"),
+					resource.TestCheckNoResourceAttr(addr, "app.required_subnet_rules.0.number"),
+					resource.TestCheckResourceAttr(addr, "app.required_subnet_rules.1.present", "false"),
+					resource.TestCheckResourceAttr(addr, "app.required_subnet_rules.1.number", "5000"),
+					resource.TestCheckResourceAttr(addr, "app.required_subnet_rules.1.port_start", "443"),
+					resource.TestCheckResourceAttr(addr, "app.required_subnet_rules.1.source", "0.0.0.0/0"),
+					resource.TestCheckResourceAttr(addr, "app.added_subnet_rule_ids.#", "0"),
+				),
+			},
+			{Config: config, PlanOnly: true},
+		},
+	})
+	// The mock has no subnet-rules route: any call to it fails the test as an
+	// unexpected request, so the provider provably never adds subnet rules.
+	if n := s.CountWrites("DELETE /instances/"); n != 1 {
+		t.Errorf("%d deletes, want 1", n)
 	}
 }
 
