@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/client"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/apps"
 	dsbucket "github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/bucket"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/certificates"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/cloudproviders"
@@ -23,9 +24,11 @@ import (
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/images"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/instanceaccess"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/instancesizing"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/ippreset"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/kubernetesversions"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/lookups"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/plans"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/ratecard"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/regions"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/resourcemap"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/sharedbuckets"
@@ -340,6 +343,9 @@ func (p *PantechDynamicsProvider) DataSources(_ context.Context) []func() dataso
 		regions.New,
 		regions.NewSingle,
 		sharedbuckets.New,
+		apps.New,
+		ippreset.New,
+		ratecard.New,
 		tunnels.New,
 		tunnels.NewSummary,
 		webhookeventtypes.New,

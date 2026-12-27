@@ -66,7 +66,7 @@ func (r *Resource) Metadata(_ context.Context, req resource.MetadataRequest, res
 func (r *Resource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	replace := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
-		Description: "Attaches an access policy, your own or a Pantech-managed one (pol_pantech_*), to a member or a team. Every argument replaces the attachment. " +
+		Description: "Attaches an access policy, your own or a Pantech-managed one (pol_pantech_*, such as pol_pantech_tunnel_manager to let a team run tunnels without other rights), to a member or a team. Every argument replaces the attachment. " +
 			"Destroying it detaches the policy. At most 10 policies per member and per team. Only an owner may attach a policy to an admin, or to a team holding one.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{

@@ -39,6 +39,7 @@ type actionModel struct {
 	Description   types.String `tfsdk:"description"`
 	ResourceTypes types.List   `tfsdk:"resource_types"`
 	Read          types.Bool   `tfsdk:"read"`
+	Destructive   types.Bool   `tfsdk:"destructive"`
 }
 
 // Metadata sets the type name: pantechdynamics_iam_actions.
@@ -62,6 +63,7 @@ func (d *ActionsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 					"description":    schema.StringAttribute{Computed: true, Description: "What the action allows."},
 					"resource_types": schema.ListAttribute{Computed: true, ElementType: types.StringType, Description: "The kinds of resource the action applies to; empty for actions that are not about one resource."},
 					"read":           schema.BoolAttribute{Computed: true, Description: "Whether it only reads. Members get read actions without a policy while member_baseline is \"read\"."},
+					"destructive":    schema.BoolAttribute{Computed: true, Description: "Whether it deletes or revokes something, such as tunnels:Delete. An AI app's API key needs the delete scope for these, and the managed policy pol_pantech_deny_delete denies them."},
 				}},
 			},
 		},
@@ -106,7 +108,7 @@ func (d *ActionsDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		list, diags := types.ListValueFrom(ctx, types.StringType, kinds)
 		resp.Diagnostics.Append(diags...)
 		m.Actions = append(m.Actions, actionModel{Action: types.StringValue(a.Action), Service: types.StringValue(a.Service),
-			Description: types.StringValue(a.Description), ResourceTypes: list, Read: types.BoolValue(a.Read)})
+			Description: types.StringValue(a.Description), ResourceTypes: list, Read: types.BoolValue(a.Read), Destructive: types.BoolValue(a.Destructive)})
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, m)...)
 }
