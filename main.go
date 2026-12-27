@@ -18,7 +18,7 @@ func main() {
 	flag.Parse()
 
 	opts := providerserver.ServeOpts{
-		Address: "registry.terraform.io/pantechdynamics/pantechdynamics",
+		Address: "registry.terraform.io/Pantech-Dynamics/pantechdynamics",
 		Debug:   debug,
 	}
 
