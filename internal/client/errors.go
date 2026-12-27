@@ -75,6 +75,19 @@ var notFoundCodes = map[string]bool{
 	"FUNCTION_SECRET_NOT_FOUND":    true,
 }
 
+// notFoundOn404 are not-found codes that count only on a 404 status:
+// IMAGE_NOT_FOUND, for one, is also a field-level refusal of an instance
+// create, which must never read as "the resource is gone".
+var notFoundOn404 = map[string]bool{
+	CodeImageNotFound:            true,
+	CodeTunnelNotFound:           true,
+	CodeTunnelDomainNotFound:     true,
+	CodeTunnelCredentialNotFound: true,
+	CodeInstanceAppNotFound:      true,
+	CodeAppNotFound:              true,
+	CodeIPPresetNotFound:         true,
+}
+
 // FieldError is one entry of a 422 validation failure.
 type FieldError struct {
 	Field   string `json:"field"`
@@ -180,7 +193,7 @@ func (e *APIError) Is(target error) bool {
 		// A deleted cluster answers KUBERNETES_CLUSTER_NOT_FOUND straight away,
 		// although its nodes are destroyed 12 hours later; that is gone. A
 		// deleted database answers DATABASE_NOT_FOUND.
-		return notFoundCodes[e.Code]
+		return notFoundCodes[e.Code] || (e.Status == http.StatusNotFound && notFoundOn404[e.Code])
 	case ErrNoRoute:
 		return e.Code == codeGatewayNoRoute
 	default:

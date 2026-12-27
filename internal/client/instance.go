@@ -108,16 +108,31 @@ type Instance struct {
 	Spec                InstanceSpec      `json:"spec"`
 	Tags                map[string]string `json:"tags"`
 	Failure             *InstanceFailure  `json:"failure"`
-	CreatedAt           *time.Time        `json:"created_at"`
-	UpdatedAt           *time.Time        `json:"updated_at"`
+	// UserDataPresent is true when the instance was created, or last
+	// rebuilt, with user_data. The user data itself is never returned.
+	UserDataPresent bool `json:"user_data_present"`
+	// CustomImageID is the custom image (cimg_...) the instance boots from,
+	// or nil. ImageID then names the catalogue image it was made from.
+	CustomImageID *string    `json:"custom_image_id"`
+	CreatedAt     *time.Time `json:"created_at"`
+	UpdatedAt     *time.Time `json:"updated_at"`
 }
 
 // CreateInstanceRequest orders an instance. Empty optional fields are omitted so
 // the backend applies its defaults (the default region and security group).
 type CreateInstanceRequest struct {
-	Name            string            `json:"name"`
-	PlanSlug        string            `json:"plan_slug"`
-	ImageSlug       string            `json:"image_slug"`
+	Name      string `json:"name"`
+	PlanSlug  string `json:"plan_slug"`
+	ImageSlug string `json:"image_slug,omitempty"`
+	// ImageID is an image's id instead of ImageSlug, such as a custom image
+	// (cimg_...). The API refuses both together.
+	ImageID string `json:"image_id,omitempty"`
+	// UserData is cloud-init user data, sent as text. It may hold secrets:
+	// it is never logged, and the API never returns it.
+	UserData string `json:"user_data,omitempty"`
+	// AppSlug installs a one-click app at first boot; AppSettings configures it.
+	AppSlug         string            `json:"app_slug,omitempty"`
+	AppSettings     *AppSettings      `json:"app_settings,omitempty"`
 	SSHKeyID        string            `json:"ssh_key_id,omitempty"`
 	Region          string            `json:"region,omitempty"`
 	SecurityGroupID string            `json:"security_group_id,omitempty"`

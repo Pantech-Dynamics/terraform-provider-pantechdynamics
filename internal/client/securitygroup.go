@@ -31,6 +31,10 @@ type SecurityGroupRule struct {
 	Protocol  string `json:"protocol"`
 	PortRange string `json:"port_range"`
 	CIDR      string `json:"cidr"`
+	// SourcePreset "cloudflare" is an ingress rule from a managed range
+	// list: sent with an empty CIDR, the API expands it into one rule per
+	// range, each read back with SourcePreset set.
+	SourcePreset *string `json:"source_preset,omitempty"`
 }
 
 // SecurityGroup is a reusable firewall for standard instances.

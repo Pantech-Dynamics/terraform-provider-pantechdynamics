@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"time"
 )
 
 // Placement kinds accepted by the plans filter and reported by regions.
@@ -56,6 +57,20 @@ type Image struct {
 	// image the agent runs on that does not offer one. An older API does not
 	// send them; the agent's zones were the dynamic IP's then.
 	DynamicIPZones []string `json:"dynamic_ip_zones"`
+
+	// The fields below describe a custom image (Visibility "private",
+	// Owner "org"); they are null or empty for a catalogue image. An older
+	// API sends none of them, which reads as a catalogue image.
+	Visibility       string     `json:"visibility"`
+	Owner            *string    `json:"owner"`
+	Description      *string    `json:"description"`
+	Status           *string    `json:"status"`
+	SizeBytes        *int64     `json:"size_bytes"`
+	MinDiskGB        *int64     `json:"min_disk_gb"`
+	SourceInstanceID *string    `json:"source_instance_id"`
+	SourceSnapshotID *string    `json:"source_snapshot_id"`
+	SourceImageID    *string    `json:"source_image_id"`
+	CreatedAt        *time.Time `json:"created_at"`
 }
 
 // DynamicIPZoneList is where dynamic_ip can be set at creation.

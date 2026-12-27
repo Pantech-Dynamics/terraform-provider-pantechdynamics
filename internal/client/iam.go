@@ -129,6 +129,9 @@ type IAMAction struct {
 	Description   string   `json:"description"`
 	ResourceTypes []string `json:"resource_types"`
 	Read          bool     `json:"read"`
+	// Destructive marks an action an AI app's key may use only with the
+	// delete scope. An older API does not send it, which reads as false.
+	Destructive bool `json:"destructive"`
 }
 
 // AccessSettings is the organization's access setting.
