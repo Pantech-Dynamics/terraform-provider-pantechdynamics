@@ -93,7 +93,15 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 							Optional:    true,
 							Description: "A single port (\"22\") or an inclusive range (\"8000-8080\"). Omit it to mean all ports. It must be omitted for the icmp and all protocols.",
 						},
-						"cidr": schema.StringAttribute{Required: true, Description: "IPv4 CIDR the rule applies to, for example \"10.0.0.0/8\". Use \"0.0.0.0/0\" for anywhere."},
+						"cidr": schema.StringAttribute{
+							Optional:    true,
+							Description: "IPv4 CIDR the rule applies to, for example \"10.0.0.0/8\". Use \"0.0.0.0/0\" for anywhere, which exposes the port to the whole internet: prefer your own range. Set exactly one of cidr and source_preset.",
+						},
+						"source_preset": schema.StringAttribute{
+							Optional: true,
+							Description: "Instead of cidr, on an ingress rule: \"cloudflare\" admits Cloudflare's published address ranges, kept current by the platform, so a site behind Cloudflare accepts connections only from Cloudflare. " +
+								"The API stores it as one rule per range; Terraform shows the one rule you wrote. At most 5 such rules a group. See the pantechdynamics_ip_preset data source for the ranges.",
+						},
 					},
 				},
 			},

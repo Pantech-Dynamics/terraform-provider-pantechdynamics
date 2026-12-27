@@ -70,11 +70,46 @@ func (rulesValidator) ValidateSet(ctx context.Context, req validator.SetRequest,
 		resp.Diagnostics.Append(d...)
 		return
 	}
+	presets := 0
 	for _, r := range rules {
 		for _, msg := range validateRule(r) {
 			resp.Diagnostics.AddAttributeError(req.Path, "Invalid rule", msg)
 		}
+		if known(r.SourcePreset) {
+			presets++
+		}
 	}
+	if presets > maxPresetRules {
+		resp.Diagnostics.AddAttributeError(req.Path, "Too many source_preset rules",
+			fmt.Sprintf("A group takes at most %d rules with source_preset, got %d. Combine ports into one port_range, or split the rules across two groups.", maxPresetRules, presets))
+	}
+}
+
+// maxPresetRules is the most source_preset rules a group may hold.
+const maxPresetRules = 5
+
+// sourceProblems checks that a rule names exactly one source, and that a
+// preset is known and used on ingress.
+func sourceProblems(r ruleModel) []string {
+	var problems []string
+	if r.CIDR.IsUnknown() || r.SourcePreset.IsUnknown() {
+		return nil
+	}
+	switch {
+	case r.CIDR.IsNull() && r.SourcePreset.IsNull():
+		problems = append(problems, "each rule needs a source: set cidr (such as 10.0.0.0/8) or source_preset (\"cloudflare\").")
+	case !r.CIDR.IsNull() && !r.SourcePreset.IsNull():
+		problems = append(problems, "set cidr or source_preset on a rule, not both: source_preset stands for every range of the preset.")
+	}
+	if known(r.SourcePreset) {
+		if r.SourcePreset.ValueString() != "cloudflare" {
+			problems = append(problems, fmt.Sprintf("source_preset must be \"cloudflare\", got %q.", r.SourcePreset.ValueString()))
+		}
+		if known(r.Direction) && r.Direction.ValueString() != "ingress" {
+			problems = append(problems, "source_preset is for ingress rules only: it admits traffic from the preset's ranges.")
+		}
+	}
+	return problems
 }
 
 // validateRule returns one message per problem. Values that are not known yet
@@ -88,6 +123,7 @@ func validateRule(r ruleModel) []string {
 	if known(r.Protocol) && !slices.Contains(protocols, r.Protocol.ValueString()) {
 		problems = append(problems, fmt.Sprintf("protocol must be one of %s, got %q.", strings.Join(protocols, ", "), r.Protocol.ValueString()))
 	}
+	problems = append(problems, sourceProblems(r)...)
 	if known(r.CIDR) && !isIPv4CIDR(r.CIDR.ValueString()) {
 		problems = append(problems, fmt.Sprintf("cidr must be an IPv4 CIDR such as 10.0.0.0/8 or 0.0.0.0/0, got %q.", r.CIDR.ValueString()))
 	}
