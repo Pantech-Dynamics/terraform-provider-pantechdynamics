@@ -37,7 +37,7 @@ data "archive_file" "api" {
 resource "pantechdynamics_function" "api" {
   name            = "orders-api"
   zone_id         = "af-abj-1"
-  runtime         = "go1.25"
+  runtime         = "go1.27"
   memory_mib      = 256
   timeout_seconds = 10
   source_zip      = data.archive_file.api.output_path
@@ -63,7 +63,7 @@ output "hello_url" {
 ### Required
 
 - `name` (String) 1 to 63 lowercase letters, digits and hyphens, starting with a letter. Changing it replaces the function.
-- `runtime` (String) The language and version: nodejs22, nodejs24, python3.12, python3.13, python3.14, bun1.3, go1.25, ruby3.3, php8.4.
+- `runtime` (String) The language and version: nodejs22, nodejs24, python3.12, python3.13, python3.14, bun1.3, go1.25, go1.27, ruby3.3, php8.4. go1.25 is deprecated: it still deploys, but use go1.27 for Go.
 - `zone_id` (String) The zone it runs in, such as "af-abj-1". Changing it replaces the function.
 
 ### Optional

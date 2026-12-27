@@ -22,7 +22,7 @@ data "archive_file" "api" {
 resource "pantechdynamics_function" "api" {
   name            = "orders-api"
   zone_id         = "af-abj-1"
-  runtime         = "go1.25"
+  runtime         = "go1.27"
   memory_mib      = 256
   timeout_seconds = 10
   source_zip      = data.archive_file.api.output_path
