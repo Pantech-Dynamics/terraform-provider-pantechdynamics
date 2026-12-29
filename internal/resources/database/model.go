@@ -68,6 +68,7 @@ type model struct {
 	PoolMode                         types.String   `tfsdk:"pool_mode"`
 	PoolSize                         types.Int64    `tfsdk:"pool_size"`
 	PooledPort                       types.Int64    `tfsdk:"pooled_port"`
+	FallbackPort                     types.Int64    `tfsdk:"fallback_port"`
 	PooledHostname                   types.String   `tfsdk:"pooled_hostname"`
 	StorageAutoscalingEnabled        types.Bool     `tfsdk:"storage_autoscaling_enabled"`
 	MaxStorageGB                     types.Int64    `tfsdk:"max_storage_gb"`
@@ -262,6 +263,7 @@ func fromAPIResponse(prev model, db *client.Database) (model, diag.Diagnostics) 
 		PoolMode:                         types.StringValue(db.PoolMode),
 		PoolSize:                         types.Int64Value(db.PoolSize),
 		PooledPort:                       optionalInt64(db.PooledPort),
+		FallbackPort:                     optionalInt64(db.FallbackPort),
 		PooledHostname:                   resourcekit.OptionalString(db.PooledHostname),
 		StorageAutoscalingEnabled:        types.BoolValue(db.StorageAutoscalingEnabled),
 		MaxStorageGB:                     optionalInt64(db.MaxStorageGB),
@@ -366,6 +368,7 @@ func pendingModel(plan model, id, adminUsername string) model {
 		m.PoolSize = types.Int64Value(25)
 	}
 	m.PooledPort = types.Int64Null()
+	m.FallbackPort = types.Int64Null()
 	m.PooledHostname = types.StringNull()
 	if m.StorageAutoscalingEnabled.IsUnknown() {
 		m.StorageAutoscalingEnabled = types.BoolValue(false)

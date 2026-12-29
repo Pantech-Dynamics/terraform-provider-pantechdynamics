@@ -287,6 +287,10 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				Description: "The pooler's port while it runs, at the database's hostname; null while it does not.",
 				Computed:    true,
 			},
+			"fallback_port": schema.Int64Attribute{
+				Description: "For a MySQL or MariaDB database reached by its hostname from the internet: its own port, for clients that cannot send the hostname over TLS (the `mysql` command line before 8.1, older drivers). Null otherwise.",
+				Computed:    true,
+			},
 			"pooled_hostname": schema.StringAttribute{
 				Description: "Always null: the pooler runs at the database's own hostname, on `pooled_port`.",
 				Computed:    true,
@@ -456,12 +460,12 @@ func (r *Resource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *r
 				PlanModifiers: keep,
 			},
 			"port": schema.Int64Attribute{
-				Description:   "TCP port the engine listens on, for example 5432 for PostgreSQL.",
+				Description:   "The port to connect to, for example 5432 for PostgreSQL and 3306 for MySQL and MariaDB. A MySQL or MariaDB database reached by its hostname from the internet keeps 3306 for clients that connect with TLS and send the hostname (the `mysql` command line needs `--tls-sni-servername=<hostname>`; the `mariadb` command line and current drivers send it); other clients use `fallback_port`.",
 				Computed:      true,
 				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
 			},
 			"hostname": schema.StringAttribute{
-				Description:   "Hostname to connect to, for example db-7k2q9x4m1a.af-abj-2.db.pantechdynamics.com. It resolves to a private address only.",
+				Description:   "Hostname to connect to, for example db-7k2q9x4m1a.af-abj-2.db.pantechdynamics.com. It resolves to the database's private address, or, while the database is reached by its hostname from the internet, to a public address; its access rules decide who can connect either way.",
 				Computed:      true,
 				PlanModifiers: keep,
 			},

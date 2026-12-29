@@ -166,6 +166,7 @@ type Database struct {
 	PoolMode                         string                             `json:"pool_mode"`
 	PoolSize                         int64                              `json:"pool_size"`
 	PooledPort                       *int64                             `json:"pooled_port"`
+	FallbackPort                     *int64                             `json:"fallback_port"`
 	PooledHostname                   *string                            `json:"pooled_hostname"`
 	StorageAutoscalingEnabled        bool                               `json:"storage_autoscaling_enabled"`
 	MaxStorageGB                     *int64                             `json:"max_storage_gb"`

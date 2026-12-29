@@ -178,7 +178,8 @@ output "cache_uri" {
 - `earliest_restorable_time` (String) The earliest time (RFC 3339) a point-in-time copy of this database can be made at; null until the window opens.
 - `effective_access_rules` (Attributes List) The allow-list as the database applies it: its own access_rules plus the ranges its security groups add, each range once under its first source. (see [below for nested schema](#nestedatt--effective_access_rules))
 - `failure_code` (String) Why the database failed, when it has.
-- `hostname` (String) Hostname to connect to, for example db-7k2q9x4m1a.af-abj-2.db.pantechdynamics.com. It resolves to a private address only.
+- `fallback_port` (Number) For a MySQL or MariaDB database reached by its hostname from the internet: its own port, for clients that cannot send the hostname over TLS (the `mysql` command line before 8.1, older drivers). Null otherwise.
+- `hostname` (String) Hostname to connect to, for example db-7k2q9x4m1a.af-abj-2.db.pantechdynamics.com. It resolves to the database's private address, or, while the database is reached by its hostname from the internet, to a public address; its access rules decide who can connect either way.
 - `id` (String) Identifier of the database, starting with db_.
 - `ignored_security_group_rules` (Attributes List) Rules of the attached security groups that do not apply to the database, and why. (see [below for nested schema](#nestedatt--ignored_security_group_rules))
 - `latest_restorable_time` (String) The latest time (RFC 3339) a point-in-time copy of this database can be made at, usually 5 to 10 minutes behind now; null until the window opens.
@@ -189,7 +190,7 @@ output "cache_uri" {
 - `plan_id` (String) Identifier of the plan the database runs on.
 - `pooled_hostname` (String) Always null: the pooler runs at the database's own hostname, on `pooled_port`.
 - `pooled_port` (Number) The pooler's port while it runs, at the database's hostname; null while it does not.
-- `port` (Number) TCP port the engine listens on, for example 5432 for PostgreSQL.
+- `port` (Number) The port to connect to, for example 5432 for PostgreSQL and 3306 for MySQL and MariaDB. A MySQL or MariaDB database reached by its hostname from the internet keeps 3306 for clients that connect with TLS and send the hostname (the `mysql` command line needs `--tls-sni-servername=<hostname>`; the `mariadb` command line and current drivers send it); other clients use `fallback_port`.
 - `private_ip` (String) Private IPv4 address of the database.
 - `private_link_enabled` (Boolean) Whether the database has had a private endpoint in another VPC. Read-only: add one with `pantechdynamics_database_private_endpoint`.
 - `public_endpoint` (String) The hostname to connect to from the internet, on the same port. Null while public access is off or being set up, which takes about a minute: the next refresh shows it.
