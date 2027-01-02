@@ -81,15 +81,15 @@ func (r *Resource) Schema(_ context.Context, _ resource.SchemaRequest, resp *res
 			"id": schema.StringAttribute{Description: "Identifier of the rule, starting with alr_.", Computed: true, PlanModifiers: keep},
 			"type": schema.StringAttribute{
 				Description: "What the rule watches, one of: " +
-					"`vm_burst` (`count` [5] servers created within `window_minutes` [10]), " +
-					"`delete_burst` (`count` [3] servers, databases or volumes deleted within `window_minutes` [10]), " +
-					"`spend_spike` (today's spend at `multiplier_percent` [200] of the 14-day daily average, 0 turns the comparison off, or over `daily_budget_minor` / `monthly_budget_minor` [0, none] in minor units of your currency; checked hourly), " +
-					"`sign_in_new_country`, " +
-					"`failed_sign_ins` (`count` [5] failed sign-ins of one member within `window_minutes` [15]), " +
-					"`api_key_new_location` (an API key used from an address it has not used in `lookback_days` [30]), " +
-					"`team_change`, " +
-					"`risky_network` (a security group or subnet firewall rule opens SSH or RDP to the whole internet) or " +
-					"`high_egress` (a server's last hour of outbound traffic at `multiplier_percent` [500] of its 7-day hourly average and at least `floor_mb` [1024] megabytes; checked hourly). " +
+					"'vm_burst' ('count' [5] servers created within 'window_minutes' [10]), " +
+					"'delete_burst' ('count' [3] servers, databases or volumes deleted within 'window_minutes' [10]), " +
+					"'spend_spike' (today's spend at 'multiplier_percent' [200] of the 14-day daily average, 0 turns the comparison off, or over 'daily_budget_minor' / 'monthly_budget_minor' [0, none] in minor units of your currency; checked hourly), " +
+					"'sign_in_new_country', " +
+					"'failed_sign_ins' ('count' [5] failed sign-ins of one member within 'window_minutes' [15]), " +
+					"'api_key_new_location' (an API key used from an address it has not used in 'lookback_days' [30]), " +
+					"'team_change', " +
+					"'risky_network' (a security group or subnet firewall rule opens SSH or RDP to the whole internet) or " +
+					"'high_egress' (a server's last hour of outbound traffic at 'multiplier_percent' [500] of its 7-day hourly average and at least 'floor_mb' [1024] megabytes; checked hourly). " +
 					"Parameters and their defaults are in brackets. Changing the type replaces the rule.",
 				Required:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
