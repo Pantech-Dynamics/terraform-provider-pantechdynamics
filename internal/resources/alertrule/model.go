@@ -169,7 +169,7 @@ func toCreateRequest(ctx context.Context, plan model) (client.CreateAlertRuleReq
 // toUpdateRequest builds a PATCH with only what differs from the rule as it
 // is (state). Any PATCH starts the rule over, so nothing that already holds
 // is sent. It also names the parameters the configuration no longer sets:
-// the API merges parameters, so those keep their current value.
+// the API merges parameters, so Update puts those back to their defaults.
 func toUpdateRequest(ctx context.Context, plan, state model) (client.UpdateAlertRuleRequest, []string, diag.Diagnostics) {
 	var req client.UpdateAlertRuleRequest
 	var diags diag.Diagnostics

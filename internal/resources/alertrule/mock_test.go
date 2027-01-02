@@ -37,31 +37,69 @@ var mockTypes = map[string]struct {
 // full with their defaults and merged by PATCH, channels replaced as a
 // whole, and 402 PRO_REQUIRED for an organization without Pantech Pro.
 type mockAlerts struct {
-	mu    sync.Mutex
-	rules map[string]*client.AlertRule
-	next  int
-	noPro bool
+	mu        sync.Mutex
+	rules     map[string]*client.AlertRule
+	next      int
+	noPro     bool
+	renewal   bool // Pro's renewal is unpaid and in grace
+	hideTypes bool // the list carries no catalogue
+	creates   map[string]*client.AlertRule
 }
 
 func newMockAlerts(t *testing.T) (*mockAlerts, *mockapi.Server) {
-	m := &mockAlerts{rules: map[string]*client.AlertRule{}}
+	m := &mockAlerts{rules: map[string]*client.AlertRule{}, creates: map[string]*client.AlertRule{}}
 	s := mockapi.New(t)
 	now := time.Date(2027, 1, 2, 10, 0, 0, 0, time.UTC)
 	gone := mockapi.Problem(404, client.CodeAlertRuleNotFound, "No alert rule with this id exists in your organization.")
 	proRequired := mockapi.Problem(402, client.CodeProRequired, "Monitoring and alerts are part of Pantech Pro.")
+	renewal := mockapi.Problem(402, client.CodeProRenewalRequired, "Pantech Pro's renewal could not be paid.")
+	renewal["grace_until"] = "2027-01-09T00:00:00Z"
+	gate := func() (int, any, bool) {
+		switch {
+		case m.noPro:
+			return 402, proRequired, true
+		case m.renewal:
+			return 402, renewal, true
+		}
+		return 0, nil, false
+	}
 
 	s.Handle(http.MethodGet, "/alert-rules", func(*mockapi.Request) (int, any) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		if m.noPro {
-			return 402, proRequired
+		if status, body, stop := gate(); stop {
+			return status, body
 		}
 		list := []client.AlertRule{}
 		for _, r := range m.rules {
 			list = append(list, *r)
 		}
 		sort.Slice(list, func(i, j int) bool { return list[i].ID < list[j].ID })
-		return 200, map[string]any{"data": list, "next_cursor": nil, "database_alert_rules": map[string]string{"managed_on": "database"}}
+		types := []client.AlertType{}
+		if !m.hideTypes {
+			for _, name := range []string{"team_change", "vm_burst"} {
+				spec := mockTypes[name]
+				t := client.AlertType{Type: name, Title: spec.title, Description: "d", Cadence: "minute", Severity: "warning", Parameters: []client.AlertParamSpec{}}
+				for _, pn := range []string{"count", "window_minutes"} {
+					if p, ok := spec.params[pn]; ok {
+						t.Parameters = append(t.Parameters, client.AlertParamSpec{Name: pn, Description: pn, Default: p.def, Min: p.min, Max: p.max})
+					}
+				}
+				types = append(types, t)
+			}
+		}
+		return 200, map[string]any{"data": list, "next_cursor": nil, "alert_types": types, "database_alert_rules": map[string]string{"managed_on": "database"}}
+	})
+	s.Handle(http.MethodGet, "/alert-rules/{id}", func(r *mockapi.Request) (int, any) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if status, body, stop := gate(); stop {
+			return status, body
+		}
+		if rule, ok := m.rules[r.Vars["id"]]; ok {
+			return 200, rule
+		}
+		return 404, gone
 	})
 	s.Handle(http.MethodPost, "/alert-rules", func(r *mockapi.Request) (int, any) {
 		var req struct {
@@ -74,8 +112,12 @@ func newMockAlerts(t *testing.T) (*mockAlerts, *mockapi.Server) {
 		r.Decode(t, &req)
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		if m.noPro {
-			return 402, proRequired
+		if status, body, stop := gate(); stop {
+			return status, body
+		}
+		// A create replays on its Idempotency-Key.
+		if prev, ok := m.creates[r.Header.Get("Idempotency-Key")]; ok {
+			return 201, prev
 		}
 		spec, ok := mockTypes[req.Type]
 		if !ok {
@@ -106,6 +148,7 @@ func newMockAlerts(t *testing.T) (*mockAlerts, *mockapi.Server) {
 			rule.CooldownMinutes = *req.CooldownMinutes
 		}
 		m.rules[rule.ID] = rule
+		m.creates[r.Header.Get("Idempotency-Key")] = rule
 		return 201, rule
 	})
 	s.Handle(http.MethodPatch, "/alert-rules/{id}", func(r *mockapi.Request) (int, any) {
@@ -113,6 +156,9 @@ func newMockAlerts(t *testing.T) (*mockAlerts, *mockapi.Server) {
 		r.Decode(t, &req)
 		m.mu.Lock()
 		defer m.mu.Unlock()
+		if status, body, stop := gate(); stop {
+			return status, body
+		}
 		rule, ok := m.rules[r.Vars["id"]]
 		if !ok {
 			return 404, gone
@@ -183,6 +229,14 @@ func (m *mockAlerts) setCount(n int64) func() {
 		for _, r := range m.rules {
 			r.Parameters["count"] = n
 		}
+	}
+}
+
+func (m *mockAlerts) setRenewal(on bool) func() {
+	return func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.renewal = on
 	}
 }
 
@@ -267,7 +321,7 @@ func TestAlertRuleAgainstAMockAPI(t *testing.T) {
 			// Changed outside Terraform: the configured parameter is put back.
 			{PreConfig: m.setCount(9), Config: updated, PlanOnly: true, ExpectNonEmptyPlan: true},
 			{Config: updated, Check: resource.TestCheckResourceAttr(rule, "effective_parameters.count", "7")},
-			// Dropping window_minutes from the map sends nothing; the rule keeps 20.
+			// Dropping window_minutes from the map puts it back to its default.
 			{
 				Config: ruleConfig(`
   enabled          = false
@@ -280,21 +334,24 @@ func TestAlertRuleAgainstAMockAPI(t *testing.T) {
   }`),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(rule, "parameters.%", "1"),
-					resource.TestCheckResourceAttr(rule, "effective_parameters.window_minutes", "20"),
+					resource.TestCheckResourceAttr(rule, "effective_parameters.window_minutes", "10"),
 				),
 			},
+			// Pro's renewal in grace: refresh keeps the state with a warning.
+			{PreConfig: m.setRenewal(true), Config: updated, PlanOnly: true, ExpectNonEmptyPlan: true},
+			{PreConfig: m.setRenewal(false), Config: updated, PlanOnly: true, ExpectNonEmptyPlan: true},
 			// Deleted outside Terraform: planned again.
 			{PreConfig: m.deleteAll, Config: updated, PlanOnly: true, ExpectNonEmptyPlan: true},
 		},
 	})
 
-	if n := s.CountWrites("PATCH /alert-rules/"); n != 2 {
-		t.Errorf("%d PATCHes, want 2 (the change, then putting count back; dropping a parameter sends none)", n)
+	if n := s.CountWrites("PATCH /alert-rules/"); n != 3 {
+		t.Errorf("%d PATCHes, want 3 (the change, putting count back, resetting window_minutes)", n)
 	}
 	var last map[string]json.RawMessage
 	_ = json.Unmarshal(s.LastBody("PATCH /alert-rules/alr_1"), &last)
-	if len(last) != 1 || string(last["parameters"]) != `{"count":7}` {
-		t.Errorf("the last PATCH = %s, want only parameters.count", s.LastBody("PATCH /alert-rules/alr_1"))
+	if len(last) != 1 || string(last["parameters"]) != `{"window_minutes":10}` {
+		t.Errorf("the last PATCH = %s, want only parameters.window_minutes back to 10", s.LastBody("PATCH /alert-rules/alr_1"))
 	}
 }
 
@@ -351,7 +408,8 @@ func TestAlertRuleProRequired(t *testing.T) {
 // A parameter out of range is reported on its own key.
 func TestAlertRuleFieldErrors(t *testing.T) {
 	mockapi.RequireTerraform(t)
-	newMockAlerts(t)
+	m, _ := newMockAlerts(t)
+	m.hideTypes = true // without the catalogue, the API's own answer is shown
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: mockapi.Factories(),
 		Steps: []resource.TestStep{
@@ -388,5 +446,90 @@ func TestAlertRulePlanTimeChecks(t *testing.T) {
 			Steps: []resource.TestStep{{Config: strings.Replace(ruleConfig(""), `"vm_burst"`, `"VM Burst"`, 1), PlanOnly: true,
 				ExpectError: regexp.MustCompile(`Invalid alert type`)}},
 		})
+	})
+}
+
+// With the catalogue, a wrong type or parameter is caught at plan time,
+// before anything is sent.
+func TestAlertRuleCatalogueChecks(t *testing.T) {
+	mockapi.RequireTerraform(t)
+	for _, tc := range []struct{ cfg, want string }{
+		{`  parameters = { count = 5000 }`, `Alert parameter out of range`},
+		{`  parameters = { surprise = 1 }`, `Unknown alert parameter`},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			_, s := newMockAlerts(t)
+			resource.UnitTest(t, resource.TestCase{
+				ProtoV6ProviderFactories: mockapi.Factories(),
+				Steps:                    []resource.TestStep{{Config: ruleConfig(tc.cfg), PlanOnly: true, ExpectError: regexp.MustCompile(tc.want)}},
+			})
+			if n := s.CountWrites("POST /alert-rules"); n != 0 {
+				t.Errorf("%d creates sent", n)
+			}
+		})
+	}
+	t.Run("unknown type", func(t *testing.T) {
+		newMockAlerts(t)
+		resource.UnitTest(t, resource.TestCase{
+			ProtoV6ProviderFactories: mockapi.Factories(),
+			Steps: []resource.TestStep{{Config: strings.Replace(ruleConfig(""), `"vm_burst"`, `"vm_bursts"`, 1), PlanOnly: true,
+				ExpectError: regexp.MustCompile(`Unknown alert type`)}},
+		})
+	})
+	t.Run("a type without parameters", func(t *testing.T) {
+		newMockAlerts(t)
+		resource.UnitTest(t, resource.TestCase{
+			ProtoV6ProviderFactories: mockapi.Factories(),
+			Steps: []resource.TestStep{{Config: strings.Replace(ruleConfig(`  parameters = { count = 3 }`), `"vm_burst"`, `"team_change"`, 1), PlanOnly: true,
+				ExpectError: regexp.MustCompile(`takes no parameters`)}},
+		})
+	})
+}
+
+// A renewal in grace refuses changes with when to renew.
+func TestAlertRuleProRenewalRequired(t *testing.T) {
+	mockapi.RequireTerraform(t)
+	m, _ := newMockAlerts(t)
+	m.renewal = true
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: mockapi.Factories(),
+		Steps: []resource.TestStep{
+			{Config: ruleConfig(""), ExpectError: regexp.MustCompile(`Pantech Pro renewal failed`)},
+			{Config: ruleConfig(""), ExpectError: regexp.MustCompile(`2027-01-09`)},
+		},
+	})
+}
+
+// The alert_types data source lists the catalogue the API publishes.
+func TestAlertTypesDataSource(t *testing.T) {
+	mockapi.RequireTerraform(t)
+	newMockAlerts(t)
+	const ds = "data.pantechdynamics_alert_types.all"
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: mockapi.Factories(),
+		Steps: []resource.TestStep{{
+			Config: `data "pantechdynamics_alert_types" "all" {}`,
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttr(ds, "id", "alert_types"),
+				resource.TestCheckResourceAttr(ds, "alert_types.#", "2"),
+				resource.TestCheckResourceAttr(ds, "alert_types.0.type", "team_change"),
+				resource.TestCheckResourceAttr(ds, "alert_types.0.parameters.#", "0"),
+				resource.TestCheckResourceAttr(ds, "alert_types.1.type", "vm_burst"),
+				resource.TestCheckResourceAttr(ds, "alert_types.1.parameters.0.name", "count"),
+				resource.TestCheckResourceAttr(ds, "alert_types.1.parameters.0.default", "5"),
+				resource.TestCheckResourceAttr(ds, "alert_types.1.parameters.0.max", "1000"),
+			),
+		}},
+	})
+}
+
+// Without a paid renewal the data source says until when to renew.
+func TestAlertTypesDataSourceRenewal(t *testing.T) {
+	mockapi.RequireTerraform(t)
+	m, _ := newMockAlerts(t)
+	m.renewal = true
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: mockapi.Factories(),
+		Steps:                    []resource.TestStep{{Config: `data "pantechdynamics_alert_types" "all" {}`, ExpectError: regexp.MustCompile(`renew by 2027-01-09`)}},
 	})
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/client"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/alerttypes"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/apps"
 	dsbucket "github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/bucket"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/certificates"
@@ -328,6 +329,7 @@ func (p *PantechDynamicsProvider) EphemeralResources(_ context.Context) []func()
 // DataSources lists the data sources this provider offers.
 func (p *PantechDynamicsProvider) DataSources(_ context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
+		alerttypes.New,
 		dsbucket.New,
 		goals.New,
 		resourcemap.New,

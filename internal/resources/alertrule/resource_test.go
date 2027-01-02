@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -97,5 +98,52 @@ func TestAttributeFor(t *testing.T) {
 	}
 	if _, ok := attributeFor("surprise"); ok {
 		t.Error("an unknown field must not map")
+	}
+}
+
+func TestResetDropped(t *testing.T) {
+	spec := client.AlertType{Type: "vm_burst", Parameters: []client.AlertParamSpec{{Name: "count", Default: 5}, {Name: "window_minutes", Default: 10}}}
+	effective := map[string]int64{"count": 5, "window_minutes": 20}
+
+	var req client.UpdateAlertRuleRequest
+	if unreset := resetDropped(&req, []string{"count", "window_minutes"}, effective, spec, true); len(unreset) != 0 {
+		t.Errorf("unreset = %v", unreset)
+	}
+	if len(req.Parameters) != 1 || req.Parameters["window_minutes"] != 10 {
+		t.Errorf("only window_minutes differs from its default: %v", req.Parameters)
+	}
+
+	req = client.UpdateAlertRuleRequest{}
+	if unreset := resetDropped(&req, []string{"window_minutes"}, effective, client.AlertType{}, false); len(unreset) != 1 || !req.Empty() {
+		t.Errorf("without the catalogue nothing is reset: %v, %+v", unreset, req)
+	}
+}
+
+func TestCheckAgainstCatalogue(t *testing.T) {
+	types := []client.AlertType{
+		{Type: "vm_burst", Parameters: []client.AlertParamSpec{{Name: "count", Min: 2, Max: 1000}}},
+		{Type: "team_change", Parameters: []client.AlertParamSpec{}},
+	}
+	for _, tc := range []struct {
+		typ    string
+		params map[string]int64
+		errs   int
+	}{
+		{"vm_burst", map[string]int64{"count": 7}, 0},
+		{"vm_burst", map[string]int64{"count": 1}, 1},
+		{"vm_burst", map[string]int64{"counts": 7, "count": 5000}, 2},
+		{"team_change", map[string]int64{"count": 3}, 1},
+		{"nope", nil, 1},
+	} {
+		var diags diag.Diagnostics
+		checkAgainstCatalogue(tc.typ, tc.params, types, &diags)
+		if diags.ErrorsCount() != tc.errs {
+			t.Errorf("%s %v: %d errors, want %d: %v", tc.typ, tc.params, diags.ErrorsCount(), tc.errs, diags)
+		}
+	}
+	var diags diag.Diagnostics
+	checkAgainstCatalogue("nope", nil, nil, &diags)
+	if diags.HasError() {
+		t.Error("an empty catalogue must check nothing")
 	}
 }

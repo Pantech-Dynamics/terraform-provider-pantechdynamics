@@ -43,6 +43,7 @@ var knownTypes = []string{
 // alertRuleAPI is the part of the API client this resource needs.
 type alertRuleAPI interface {
 	ListAlertRules(ctx context.Context) ([]client.AlertRule, error)
+	ListAlertTypes(ctx context.Context) ([]client.AlertType, error)
 	GetAlertRule(ctx context.Context, id string) (*client.AlertRule, error)
 	CreateAlertRule(ctx context.Context, req client.CreateAlertRuleRequest) (*client.AlertRule, error)
 	UpdateAlertRule(ctx context.Context, id string, req client.UpdateAlertRuleRequest) (*client.AlertRule, error)
@@ -53,6 +54,7 @@ var (
 	_ resource.Resource                = &Resource{}
 	_ resource.ResourceWithConfigure   = &Resource{}
 	_ resource.ResourceWithImportState = &Resource{}
+	_ resource.ResourceWithModifyPlan  = &Resource{}
 )
 
 // Resource manages one alert rule.
@@ -101,8 +103,8 @@ func (r *Resource) Schema(_ context.Context, _ resource.SchemaRequest, resp *res
 				Optional:    true, Computed: true, Default: booldefault.StaticBool(true),
 			},
 			"parameters": schema.MapAttribute{
-				Description: "The type's parameters to set, by name, as whole numbers (see type for each type's parameters and defaults; the API checks each one's range). " +
-					"A parameter left out takes its default when the rule is created. The API merges a change onto the rule's parameters, so removing a parameter from this map later keeps its current value: set it to the value you want instead. " +
+				Description: "The type's parameters to set, by name, as whole numbers (see type, or the pantechdynamics_alert_types data source, for each type's parameters, defaults and ranges, which are checked at plan time). " +
+					"A parameter left out takes its default; removing one from this map later puts it back to its default. " +
 					"effective_parameters shows every parameter as the rule uses it. Changed in place.",
 				ElementType: types.Int64Type,
 				Optional:    true,
@@ -202,6 +204,13 @@ func (r *Resource) Read(ctx context.Context, req resource.ReadRequest, resp *res
 		resp.State.RemoveResource(ctx)
 		return
 	}
+	if client.HasCode(err, client.CodeProRenewalRequired) {
+		// The rule keeps running while the renewal is in grace; only reading
+		// it waits. Keep the state rather than block every plan.
+		resp.Diagnostics.AddWarning("Pantech Pro renewal failed", renewalDetail(err)+
+			"\n\nThe rule keeps running meanwhile. Its state was not refreshed, and changing it will fail until Pro is renewed.")
+		return
+	}
 	if err != nil {
 		addError(&resp.Diagnostics, "Error reading alert rule", err, "alerts:Read")
 		return
@@ -213,7 +222,8 @@ func (r *Resource) Read(ctx context.Context, req resource.ReadRequest, resp *res
 
 // Update sends only what changed. Any change starts the rule over (it stops
 // firing and only later events count), so an update that changes nothing
-// the API holds, such as dropping a parameter from the map, sends nothing.
+// the API holds sends nothing. A parameter dropped from the map is put back
+// to its default, read from the type catalogue.
 func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan, state model
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -227,8 +237,14 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 		return
 	}
 	if len(dropped) > 0 {
-		resp.Diagnostics.AddAttributeWarning(path.Root("parameters"), "Alert rule parameters keep their value",
-			fmt.Sprintf("%s no longer in parameters, but the rule keeps its current value (see effective_parameters): the API merges parameters. To go back to a default, set the parameter to it.", strings.Join(dropped, ", ")+pluralIs(len(dropped))))
+		effective, d := int64Map(ctx, state.EffectiveParameters)
+		resp.Diagnostics.Append(d...)
+		spec, ok := findType(r.catalogue(ctx), state.Type.ValueString())
+		if unreset := resetDropped(&body, dropped, effective, spec, ok); len(unreset) > 0 {
+			resp.Diagnostics.AddAttributeWarning(path.Root("parameters"), "Alert rule parameters keep their value",
+				fmt.Sprintf("%s no longer in parameters, but the type catalogue could not be read to put %s back to the default, so the rule keeps its current value (see effective_parameters). Set the parameter to the value you want instead.",
+					strings.Join(unreset, ", ")+pluralIs(len(unreset)), pronoun(len(unreset))))
+		}
 	}
 	var rule *client.AlertRule
 	var err error
@@ -311,6 +327,8 @@ func (r *Resource) addExistsError(ctx context.Context, diags *diag.Diagnostics, 
 // alerts not available yet. 422 field errors point at their attributes.
 func addError(diags *diag.Diagnostics, summary string, err error, action string) {
 	switch {
+	case client.HasCode(err, client.CodeProRenewalRequired):
+		diags.AddError("Pantech Pro renewal failed", renewalDetail(err)+"\n\n"+err.Error())
 	case client.HasCode(err, client.CodeProRequired):
 		diags.AddError("Pantech Pro required",
 			"Monitoring and alerts are part of Pantech Pro, and your organization does not have it. Upgrade the organization to Pantech Pro in the console, then apply again. "+
@@ -335,6 +353,26 @@ func attributeFor(field string) (path.Path, bool) {
 		return path.Root("channels").AtName("email_recipients"), true
 	}
 	return path.Path{}, false
+}
+
+// renewalDetail says until when to renew, from the error's grace_until.
+func renewalDetail(err error) string {
+	var apiErr *client.APIError
+	until := ""
+	if errors.As(err, &apiErr) {
+		until = apiErr.GraceUntil
+	}
+	if until == "" {
+		return "Pantech Pro's renewal could not be paid. Renew Pro from the organization's Pro page to manage alert rules again."
+	}
+	return "Pantech Pro's renewal could not be paid; renew by " + until + " from the organization's Pro page. Alert rules keep running until then, and stop when the grace period ends."
+}
+
+func pronoun(n int) string {
+	if n == 1 {
+		return "it"
+	}
+	return "them"
 }
 
 func pluralIs(n int) string {
