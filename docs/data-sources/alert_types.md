@@ -30,7 +30,7 @@ output "vm_burst_defaults" {
 ### Read-Only
 
 - `alert_types` (Attributes List) The types, in a stable order. (see [below for nested schema](#nestedatt--alert_types))
-- `id` (String) Always "alert_types".
+- `id` (String) Always 'alert_types'.
 
 <a id="nestedatt--alert_types"></a>
 ### Nested Schema for `alert_types`

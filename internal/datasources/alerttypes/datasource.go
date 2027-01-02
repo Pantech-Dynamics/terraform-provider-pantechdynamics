@@ -65,7 +65,7 @@ func (d *DataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp 
 		Description: "The alert types of Monitoring and alerts (part of Pantech Pro): what each type of pantechdynamics_alert_rule watches, how often it is checked, and its parameters with their defaults and ranges. " +
 			"Each type is one rule per organization. Needs alerts:Read, and an organization with Pantech Pro.",
 		Attributes: map[string]schema.Attribute{
-			"id": str("Always \"alert_types\"."),
+			"id": str("Always 'alert_types'."),
 			"alert_types": schema.ListNestedAttribute{
 				Computed:    true,
 				Description: "The types, in a stable order.",
