@@ -73,6 +73,7 @@ var notFoundCodes = map[string]bool{
 	"FUNCTION_SCHEDULE_NOT_FOUND":  true,
 	"FUNCTION_VERSION_NOT_FOUND":   true,
 	"FUNCTION_SECRET_NOT_FOUND":    true,
+	CodeAlertRuleNotFound:          true,
 }
 
 // notFoundOn404 are not-found codes that count only on a 404 status:
@@ -117,6 +118,11 @@ type APIError struct {
 	// when it sent none. A wait that rides out a 429 or 503 honors it.
 	RetryAfter time.Duration
 
+	// GraceUntil is the grace_until extension of a 402
+	// PRO_RENEWAL_REQUIRED: until when Pantech Pro keeps running while its
+	// renewal is unpaid (RFC 3339). Empty otherwise.
+	GraceUntil string
+
 	// Errors is set on 422 responses and names each invalid field, so the
 	// provider can point at the exact attribute.
 	Errors []FieldError
@@ -130,6 +136,8 @@ type problemDocument struct {
 	Detail    string       `json:"detail"`
 	RequestID string       `json:"request_id"`
 	Errors    []FieldError `json:"errors"`
+	// GraceUntil is an extension member of PRO_RENEWAL_REQUIRED.
+	GraceUntil *string `json:"grace_until"`
 }
 
 // Error includes the request ID so a user can quote it to support.
@@ -215,6 +223,9 @@ func newAPIError(status int, body []byte) *APIError {
 	apiErr.Detail = doc.Detail
 	apiErr.RequestID = doc.RequestID
 	apiErr.Errors = doc.Errors
+	if doc.GraceUntil != nil {
+		apiErr.GraceUntil = *doc.GraceUntil
+	}
 	if doc.Title != "" {
 		apiErr.Title = doc.Title
 	}
