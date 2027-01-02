@@ -185,12 +185,13 @@ func TestNewActionsAndManagedPoliciesAreAccepted(t *testing.T) {
 		"tunnels:Read", "tunnels:Create", "tunnels:Update", "tunnels:Delete", "tunnels:ManageDomains", "tunnels:RemoveDomain",
 		"tunnels:ManageCredentials", "tunnels:RevokeCredential", "tunnels:*",
 		"load_balancers:UpdateSecurity", "load_balancers:ReadWafEvents", "instances:AppCredentials", "databases:Connect",
+		"alerts:Read", "alerts:Manage", "alerts:*", "kubernetes:ReadCosts", "kubernetes:ManageInsights",
 	} {
 		if p := ActionProblem(a); p != "" {
 			t.Errorf("%s: %s", a, p)
 		}
 	}
-	for _, id := range []string{"pol_pantech_tunnel_manager", "pol_pantech_registry_admin", "pol_pantech_webhook_manager", "pol_pantech_deny_delete"} {
+	for _, id := range []string{"pol_pantech_tunnel_manager", "pol_pantech_registry_admin", "pol_pantech_webhook_manager", "pol_pantech_deny_delete", "pol_pantech_alerts_manager"} {
 		if !strings.HasPrefix(id, client.ManagedPolicyPrefix) {
 			t.Errorf("%s does not carry the managed prefix", id)
 		}
