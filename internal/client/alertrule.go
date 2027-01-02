@@ -19,6 +19,10 @@ const (
 	// CodeProRequired means the organization does not have Pantech Pro. It
 	// is only answered after the permission check passes.
 	CodeProRequired = "PRO_REQUIRED"
+	// CodeProRenewalRequired means Pantech Pro's renewal is unpaid and in
+	// its grace days: rules keep running, but they cannot be read or
+	// changed until Pro is renewed. The error carries GraceUntil.
+	CodeProRenewalRequired = "PRO_RENEWAL_REQUIRED"
 	// CodeAlertsUnavailable means alerts are not available on this
 	// deployment yet.
 	CodeAlertsUnavailable = "ALERTS_UNAVAILABLE"
@@ -50,6 +54,33 @@ type AlertRule struct {
 	Version         int64            `json:"version"`
 	CreatedAt       *time.Time       `json:"created_at"`
 	UpdatedAt       *time.Time       `json:"updated_at"`
+}
+
+// AlertParamSpec is one parameter of an alert type: its default and the
+// range the API accepts.
+type AlertParamSpec struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Default     int64  `json:"default"`
+	Min         int64  `json:"min"`
+	Max         int64  `json:"max"`
+}
+
+// AlertType is one type of the alert catalogue.
+type AlertType struct {
+	Type        string           `json:"type"`
+	Title       string           `json:"title"`
+	Description string           `json:"description"`
+	Cadence     string           `json:"cadence"`
+	Severity    string           `json:"severity"`
+	Parameters  []AlertParamSpec `json:"parameters"`
+}
+
+// alertRuleList is the list answer: the rules and the type catalogue.
+type alertRuleList struct {
+	Data       []AlertRule `json:"data"`
+	NextCursor *string     `json:"next_cursor"`
+	AlertTypes []AlertType `json:"alert_types"`
 }
 
 // CreateAlertRuleRequest adds a rule. Left out: enabled, email and inbox to
@@ -89,27 +120,30 @@ func (c *Client) ListAlertRules(ctx context.Context) ([]AlertRule, error) {
 	return rules, nil
 }
 
-// GetAlertRule returns one rule, or ErrNotFound. The API has no single read,
-// so it lists the rules (there are at most one per type) and picks the one
-// with this id.
-func (c *Client) GetAlertRule(ctx context.Context, id string) (*AlertRule, error) {
-	rules, err := c.ListAlertRules(ctx)
-	if err != nil {
-		return nil, err
+// ListAlertTypes returns the alert type catalogue: every type with its
+// parameters, defaults and ranges. The API serves it with the rule list.
+func (c *Client) ListAlertTypes(ctx context.Context) ([]AlertType, error) {
+	var out alertRuleList
+	if err := c.do(ctx, http.MethodGet, "/alert-rules", nil, &out); err != nil {
+		return nil, fmt.Errorf("listing alert types: %w", err)
 	}
-	for i := range rules {
-		if rules[i].ID == id {
-			return &rules[i], nil
-		}
-	}
-	return nil, fmt.Errorf("getting alert rule %s: %w", id, ErrNotFound)
+	return out.AlertTypes, nil
 }
 
-// CreateAlertRule adds a rule. It is not retried on a lost response: the
-// retry would be answered 409 ALERT_RULE_EXISTS, which the resource explains.
+// GetAlertRule returns one rule, or ErrNotFound.
+func (c *Client) GetAlertRule(ctx context.Context, id string) (*AlertRule, error) {
+	var r AlertRule
+	if err := c.do(ctx, http.MethodGet, alertRulePath(id), nil, &r); err != nil {
+		return nil, fmt.Errorf("getting alert rule %s: %w", id, err)
+	}
+	return &r, nil
+}
+
+// CreateAlertRule adds a rule. A retry with the same Idempotency-Key and
+// body returns the rule the first attempt made, so it is replay-safe.
 func (c *Client) CreateAlertRule(ctx context.Context, req CreateAlertRuleRequest) (*AlertRule, error) {
 	var r AlertRule
-	if err := c.do(ctx, http.MethodPost, "/alert-rules", req, &r); err != nil {
+	if err := c.do(ctx, http.MethodPost, "/alert-rules", req, &r, replaySafe()); err != nil {
 		return nil, fmt.Errorf("creating alert rule: %w", err)
 	}
 	return &r, nil

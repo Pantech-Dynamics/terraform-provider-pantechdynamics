@@ -40,17 +40,34 @@ func TestAlertRules(t *testing.T) {
 		}
 	})
 
-	t.Run("create is not retried after a 503, because a replay is a 409", func(t *testing.T) {
-		calls := 0
-		c, _ := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
-			calls++
-			w.WriteHeader(http.StatusServiceUnavailable)
+	t.Run("create is retried after a 503 with the same key, because it replays", func(t *testing.T) {
+		var keys []string
+		c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			keys = append(keys, r.Header.Get("Idempotency-Key"))
+			if len(keys) == 1 {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(alertRuleJSON))
 		})
-		if _, err := c.CreateAlertRule(ctx, CreateAlertRuleRequest{Type: "vm_burst"}); err == nil {
-			t.Fatal("want an error")
+		if _, err := c.CreateAlertRule(ctx, CreateAlertRuleRequest{Type: "vm_burst"}); err != nil {
+			t.Fatalf("CreateAlertRule: %v", err)
 		}
-		if calls != 1 {
-			t.Fatalf("calls = %d, want 1", calls)
+		if len(keys) != 2 || keys[0] == "" || keys[0] != keys[1] {
+			t.Fatalf("keys = %v", keys)
+		}
+	})
+
+	t.Run("a renewal in grace carries grace_until", func(t *testing.T) {
+		c, _ := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusPaymentRequired)
+			_, _ = w.Write([]byte(`{"status":402,"code":"PRO_RENEWAL_REQUIRED","detail":"renew","request_id":"req_1","grace_until":"2027-01-09T00:00:00Z","amount_needed_minor":null}`))
+		})
+		_, err := c.GetAlertRule(ctx, "alr_1")
+		var apiErr *APIError
+		if !errors.As(err, &apiErr) || apiErr.Code != CodeProRenewalRequired || apiErr.GraceUntil != "2027-01-09T00:00:00Z" {
+			t.Fatalf("err = %#v", err)
 		}
 	})
 
@@ -70,12 +87,18 @@ func TestAlertRules(t *testing.T) {
 		}
 	})
 
-	t.Run("get lists and picks the id; a missing one is ErrNotFound", func(t *testing.T) {
+	t.Run("get reads one rule; ALERT_RULE_NOT_FOUND is ErrNotFound", func(t *testing.T) {
 		c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-			if r.Method != http.MethodGet || r.URL.Path != "/v1/alert-rules" {
-				t.Fatalf("unexpected %s %s", r.Method, r.URL.Path)
+			if r.Method != http.MethodGet {
+				t.Fatalf("method %s", r.Method)
 			}
-			_, _ = w.Write([]byte(`{"data":[` + alertRuleJSON + `],"next_cursor":null,"database_alert_rules":{"managed_on":"database"}}`))
+			switch r.URL.Path {
+			case "/v1/alert-rules/alr_1":
+				_, _ = w.Write([]byte(alertRuleJSON))
+			default:
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(`{"status":404,"code":"ALERT_RULE_NOT_FOUND","detail":"gone","request_id":"req_2"}`))
+			}
 		})
 		got, err := c.GetAlertRule(ctx, "alr_1")
 		if err != nil || got.Type != "vm_burst" {
@@ -83,6 +106,25 @@ func TestAlertRules(t *testing.T) {
 		}
 		if _, err := c.GetAlertRule(ctx, "alr_2"); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("missing rule: err = %v", err)
+		}
+	})
+
+	t.Run("the list carries the rules and the type catalogue", func(t *testing.T) {
+		c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet || r.URL.Path != "/v1/alert-rules" {
+				t.Fatalf("unexpected %s %s", r.Method, r.URL.Path)
+			}
+			_, _ = w.Write([]byte(`{"data":[` + alertRuleJSON + `],"next_cursor":null,
+"alert_types":[{"type":"vm_burst","title":"Many servers created","description":"d","cadence":"minute","severity":"warning",
+"parameters":[{"name":"count","description":"c","default":5,"min":2,"max":1000}]}],"database_alert_rules":{"managed_on":"database"}}`))
+		})
+		rules, err := c.ListAlertRules(ctx)
+		if err != nil || len(rules) != 1 || rules[0].ID != "alr_1" {
+			t.Fatalf("ListAlertRules = %+v, %v", rules, err)
+		}
+		types, err := c.ListAlertTypes(ctx)
+		if err != nil || len(types) != 1 || types[0].Parameters[0].Max != 1000 || types[0].Cadence != "minute" {
+			t.Fatalf("ListAlertTypes = %+v, %v", types, err)
 		}
 	})
 
