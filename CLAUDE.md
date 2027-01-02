@@ -323,6 +323,11 @@ Paths above are relative to the base URL.
 - **Security group rules:** `source_preset: "cloudflare"` with an empty `cidr` is expanded by the API into one rule per range, each read back with `source_preset`; the provider collapses them back to the rule written.
 - **IAM:** `GET /iam/actions` entries carry `destructive`. Action names stay validated against the live catalogue, so new actions need no provider change.
 
+### 2027-01-02 additions (from the backend handlers on unmerged branches, **unverified** against a live host)
+
+- **Alert rules** (ADR 0258, Pantech Pro): `GET|POST /alert-rules`, `PATCH|DELETE /alert-rules/{id}` (ids `alr_`, `204` delete). No single GET: the client lists and picks the id. The list envelope also carries `database_alert_rules` (a pointer, ignored). One rule per type (`409 ALERT_RULE_EXISTS`, also the answer to a replayed create, so create is not retried). `402 PRO_REQUIRED` only after the permission check (`403 ACCESS_DENIED` for a missing `alerts:Read`/`alerts:Manage`). The API renders every parameter of the type with defaults filled in; PATCH merges `parameters` and replaces `channels` as a whole, and any PATCH starts the rule over, so the resource sends only what differs. 422 fields: `type`, `parameters`, `parameters.<name>`, `channels`, `channels.email_recipients`, `cooldown_minutes`. `ALERT_RULE_NOT_FOUND` counts as `ErrNotFound`. There is no public alert types endpoint (the console API has one), so there is no alert types data source.
+- **Kubernetes cost insights** (ADR 0259): `GET|PUT /kubernetes-clusters/{id}/cost-insights` (`{enabled}` required, idempotent), `GET .../costs?from=&to=&group_by=` (days as YYYY-MM-DD, `to` exclusive, at most 92 days, `namespace` or `workload`; `400 INVALID_COST_WINDOW`, `400 INVALID_COST_GROUP_BY`, `422 KUBERNETES_COST_WINDOW_TOO_LARGE`, `503 KUBERNETES_COSTS_UNAVAILABLE`). Amounts are null when not priced. Reads need `kubernetes:ReadCosts`, the PUT `kubernetes:ManageInsights`. `GET .../cost-recommendations` is not in the provider yet.
+
 ## Build order
 
 1. Client plus `pantechdynamics_ssh_key` (proves the whole pipeline end to end). **Done.**
