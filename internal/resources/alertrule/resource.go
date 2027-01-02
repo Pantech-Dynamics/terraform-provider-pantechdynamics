@@ -104,7 +104,7 @@ func (r *Resource) Schema(_ context.Context, _ resource.SchemaRequest, resp *res
 			},
 			"parameters": schema.MapAttribute{
 				Description: "The type's parameters to set, by name, as whole numbers (see type, or the pantechdynamics_alert_types data source, for each type's parameters, defaults and ranges, which are checked at plan time). " +
-					"A parameter left out takes its default; removing one from this map later puts it back to its default. " +
+					"A parameter left out takes its default; removing one from this map later puts it back to its default (if the defaults cannot be read then, the apply fails and changes nothing, so the next apply tries again). " +
 					"effective_parameters shows every parameter as the rule uses it. Changed in place.",
 				ElementType: types.Int64Type,
 				Optional:    true,
@@ -204,6 +204,12 @@ func (r *Resource) Read(ctx context.Context, req resource.ReadRequest, resp *res
 		resp.State.RemoveResource(ctx)
 		return
 	}
+	if client.HasCode(err, client.CodeProRenewalRequired) && state.Type.IsNull() {
+		// An import stores only the id, so keeping that state would leave a
+		// rule with no type, which the next plan would replace.
+		resp.Diagnostics.AddError("Cannot import the alert rule during the Pantech Pro renewal", importRenewalDetail(err))
+		return
+	}
 	if client.HasCode(err, client.CodeProRenewalRequired) {
 		// The rule keeps running while the renewal is in grace; only reading
 		// it waits. Keep the state rather than block every plan.
@@ -236,15 +242,8 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if len(dropped) > 0 {
-		effective, d := int64Map(ctx, state.EffectiveParameters)
-		resp.Diagnostics.Append(d...)
-		spec, ok := findType(r.catalogue(ctx), state.Type.ValueString())
-		if unreset := resetDropped(&body, dropped, effective, spec, ok); len(unreset) > 0 {
-			resp.Diagnostics.AddAttributeWarning(path.Root("parameters"), "Alert rule parameters keep their value",
-				fmt.Sprintf("%s no longer in parameters, but the type catalogue could not be read to put %s back to the default, so the rule keeps its current value (see effective_parameters). Set the parameter to the value you want instead.",
-					strings.Join(unreset, ", ")+pluralIs(len(unreset)), pronoun(len(unreset))))
-		}
+	if len(dropped) > 0 && !r.resetDroppedParameters(ctx, &body, dropped, state, &resp.Diagnostics) {
+		return
 	}
 	var rule *client.AlertRule
 	var err error
@@ -260,6 +259,35 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 	next, diags := fromAPIResponse(ctx, plan, rule)
 	resp.Diagnostics.Append(diags...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, next)...)
+}
+
+// resetDroppedParameters adds the defaults of the dropped parameters to body.
+// It reports false, with an error, when the type catalogue cannot be read:
+// the update then sends nothing and the state keeps the dropped parameters,
+// so the next apply tries again. Saving the update without the reset would
+// leave the rule on its old value with no later plan to fix it.
+func (r *Resource) resetDroppedParameters(ctx context.Context, body *client.UpdateAlertRuleRequest, dropped []string, state model, diags *diag.Diagnostics) bool {
+	catalogue, err := r.catalogue(ctx)
+	if err == nil && len(catalogue) == 0 {
+		err = errors.New("the API returned no alert type catalogue")
+	}
+	if err != nil {
+		diags.AddAttributeError(path.Root("parameters"), "Alert rule parameters not reset",
+			fmt.Sprintf("%s left parameters, so %s should go back to the type's default, but the type catalogue that holds the defaults could not be read. Nothing was changed: apply again to retry, or set the parameter to the value you want.\n\n%s",
+				strings.Join(dropped, ", "), pronoun(len(dropped)), err.Error()))
+		return false
+	}
+	effective, d := int64Map(ctx, state.EffectiveParameters)
+	diags.Append(d...)
+	spec, ok := findType(catalogue, state.Type.ValueString())
+	if unreset := resetDropped(body, dropped, effective, spec, ok); len(unreset) > 0 {
+		// The type no longer has these parameters, so there is no default to
+		// go back to; retrying would never succeed.
+		diags.AddAttributeWarning(path.Root("parameters"), "Alert rule parameters keep their value",
+			fmt.Sprintf("%s no longer in parameters, but the %s type has no default for %s, so the rule keeps its current value (see effective_parameters).",
+				strings.Join(unreset, ", ")+pluralIs(len(unreset)), state.Type.ValueString(), pronoun(len(unreset))))
+	}
+	return !diags.HasError()
 }
 
 // Delete deletes the rule; its past alerts are kept. One already gone
@@ -366,6 +394,18 @@ func renewalDetail(err error) string {
 		return "Pantech Pro's renewal could not be paid. Renew Pro from the organization's Pro page to manage alert rules again."
 	}
 	return "Pantech Pro's renewal could not be paid; renew by " + until + " from the organization's Pro page. Alert rules keep running until then, and stop when the grace period ends."
+}
+
+// importRenewalDetail explains an import that could not read the rule
+// because Pantech Pro's renewal is unpaid.
+func importRenewalDetail(err error) string {
+	var apiErr *client.APIError
+	when := "renew Pantech Pro from the organization's Pro page"
+	if errors.As(err, &apiErr) && apiErr.GraceUntil != "" {
+		when = "renew it by " + apiErr.GraceUntil + " from the organization's Pro page"
+	}
+	return "Can't import while the Pantech Pro renewal is unpaid: the rule cannot be read until then, and an import needs to read it. " +
+		"The rule keeps running meanwhile. " + strings.ToUpper(when[:1]) + when[1:] + " and retry the import.\n\n" + err.Error()
 }
 
 func pronoun(n int) string {

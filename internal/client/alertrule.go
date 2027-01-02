@@ -13,8 +13,9 @@ import (
 const (
 	// CodeAlertRuleNotFound is the 404 for a rule not in the organization.
 	CodeAlertRuleNotFound = "ALERT_RULE_NOT_FOUND"
-	// CodeAlertRuleExists refuses a second rule of a type: each type is one
-	// rule per organization. A retried create that succeeded answers it too.
+	// CodeAlertRuleExists refuses a second create of a type: each type is one
+	// rule per organization. A retry of a create with the same
+	// Idempotency-Key is not a second create: it returns the rule it made.
 	CodeAlertRuleExists = "ALERT_RULE_EXISTS"
 	// CodeProRequired means the organization does not have Pantech Pro. It
 	// is only answered after the permission check passes.
@@ -149,8 +150,9 @@ func (c *Client) CreateAlertRule(ctx context.Context, req CreateAlertRuleRequest
 	return &r, nil
 }
 
-// UpdateAlertRule changes a rule. Setting the same values again has the same
-// effect, so a retry is safe.
+// UpdateAlertRule changes a rule. The endpoint does not replay on the
+// Idempotency-Key, but a repeat sets the same values again and changes
+// nothing more, so a retry is safe.
 func (c *Client) UpdateAlertRule(ctx context.Context, id string, req UpdateAlertRuleRequest) (*AlertRule, error) {
 	var r AlertRule
 	if err := c.do(ctx, http.MethodPatch, alertRulePath(id), req, &r, replaySafe()); err != nil {
@@ -159,7 +161,9 @@ func (c *Client) UpdateAlertRule(ctx context.Context, id string, req UpdateAlert
 	return &r, nil
 }
 
-// DeleteAlertRule deletes a rule. Its past alerts are kept.
+// DeleteAlertRule deletes a rule. Its past alerts are kept. The endpoint does
+// not replay, but a repeat of a delete that went through answers 404, which
+// the resource counts as deleted, so a retry is safe.
 func (c *Client) DeleteAlertRule(ctx context.Context, id string) error {
 	if err := c.do(ctx, http.MethodDelete, alertRulePath(id), nil, nil, replaySafe()); err != nil {
 		return fmt.Errorf("deleting alert rule %s: %w", id, err)
