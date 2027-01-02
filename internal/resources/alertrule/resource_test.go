@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -119,24 +120,29 @@ func TestResetDropped(t *testing.T) {
 	}
 }
 
+func ptr(v int64) *int64 { return &v }
+
 func TestCheckAgainstCatalogue(t *testing.T) {
-	types := []client.AlertType{
+	catalogue := []client.AlertType{
 		{Type: "vm_burst", Parameters: []client.AlertParamSpec{{Name: "count", Min: 2, Max: 1000}}},
 		{Type: "team_change", Parameters: []client.AlertParamSpec{}},
 	}
 	for _, tc := range []struct {
 		typ    string
-		params map[string]int64
+		params map[string]*int64
 		errs   int
 	}{
-		{"vm_burst", map[string]int64{"count": 7}, 0},
-		{"vm_burst", map[string]int64{"count": 1}, 1},
-		{"vm_burst", map[string]int64{"counts": 7, "count": 5000}, 2},
-		{"team_change", map[string]int64{"count": 3}, 1},
+		{"vm_burst", map[string]*int64{"count": ptr(7)}, 0},
+		{"vm_burst", map[string]*int64{"count": ptr(1)}, 1},
+		{"vm_burst", map[string]*int64{"counts": ptr(7), "count": ptr(5000)}, 2},
+		// A value not known yet: its name is checked, its range is not.
+		{"vm_burst", map[string]*int64{"count": nil}, 0},
+		{"vm_burst", map[string]*int64{"counts": nil}, 1},
+		{"team_change", map[string]*int64{"count": ptr(3)}, 1},
 		{"nope", nil, 1},
 	} {
 		var diags diag.Diagnostics
-		checkAgainstCatalogue(tc.typ, tc.params, types, &diags)
+		checkAgainstCatalogue(tc.typ, tc.params, catalogue, &diags)
 		if diags.ErrorsCount() != tc.errs {
 			t.Errorf("%s %v: %d errors, want %d: %v", tc.typ, tc.params, diags.ErrorsCount(), tc.errs, diags)
 		}
@@ -145,5 +151,19 @@ func TestCheckAgainstCatalogue(t *testing.T) {
 	checkAgainstCatalogue("nope", nil, nil, &diags)
 	if diags.HasError() {
 		t.Error("an empty catalogue must check nothing")
+	}
+}
+
+func TestPlannedParamsKeepsUnknownValuesUnconverted(t *testing.T) {
+	m := types.MapValueMust(types.Int64Type, map[string]attr.Value{
+		"count":          types.Int64Unknown(),
+		"window_minutes": types.Int64Value(20),
+	})
+	got := plannedParams(m)
+	if len(got) != 2 || got["count"] != nil || got["window_minutes"] == nil || *got["window_minutes"] != 20 {
+		t.Errorf("plannedParams = %v", got)
+	}
+	if plannedParams(types.MapUnknown(types.Int64Type)) != nil || plannedParams(types.MapNull(types.Int64Type)) != nil {
+		t.Error("a null or unknown map has no parameters to check")
 	}
 }

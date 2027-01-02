@@ -33,9 +33,11 @@ var mockTypes = map[string]struct {
 }
 
 // mockAlerts answers the alert rule routes the way the API does: one rule
-// per type (409 ALERT_RULE_EXISTS), no single read, parameters rendered in
-// full with their defaults and merged by PATCH, channels replaced as a
-// whole, and 402 PRO_REQUIRED for an organization without Pantech Pro.
+// per type (409 ALERT_RULE_EXISTS, while a retry with the same
+// Idempotency-Key returns the rule it made), a single read by id,
+// parameters rendered in full with their defaults and merged by PATCH,
+// channels replaced as a whole, and 402 PRO_REQUIRED for an organization
+// without Pantech Pro.
 type mockAlerts struct {
 	mu        sync.Mutex
 	rules     map[string]*client.AlertRule
@@ -240,6 +242,14 @@ func (m *mockAlerts) setRenewal(on bool) func() {
 	}
 }
 
+func (m *mockAlerts) setHideTypes(on bool) func() {
+	return func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.hideTypes = on
+	}
+}
+
 func (m *mockAlerts) deleteAll() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -337,8 +347,14 @@ func TestAlertRuleAgainstAMockAPI(t *testing.T) {
 					resource.TestCheckResourceAttr(rule, "effective_parameters.window_minutes", "10"),
 				),
 			},
-			// Pro's renewal in grace: refresh keeps the state with a warning.
-			{PreConfig: m.setRenewal(true), Config: updated, PlanOnly: true, ExpectNonEmptyPlan: true},
+			// Pro's renewal in grace: refresh keeps the state with a warning,
+			// so the plan updates the rule rather than creating it again.
+			{
+				PreConfig: m.setRenewal(true), Config: updated, PlanOnly: true, ExpectNonEmptyPlan: true,
+				ConfigPlanChecks: resource.ConfigPlanChecks{PostApplyPostRefresh: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction(rule, plancheck.ResourceActionUpdate),
+				}},
+			},
 			{PreConfig: m.setRenewal(false), Config: updated, PlanOnly: true, ExpectNonEmptyPlan: true},
 			// Deleted outside Terraform: planned again.
 			{PreConfig: m.deleteAll, Config: updated, PlanOnly: true, ExpectNonEmptyPlan: true},
@@ -532,4 +548,116 @@ func TestAlertTypesDataSourceRenewal(t *testing.T) {
 		ProtoV6ProviderFactories: mockapi.Factories(),
 		Steps:                    []resource.TestStep{{Config: `data "pantechdynamics_alert_types" "all" {}`, ExpectError: regexp.MustCompile(`renew by 2027-01-09`)}},
 	})
+}
+
+// A parameter whose value comes from another resource is not known at plan
+// time. Its name is still checked then; its range is checked at apply, once
+// the value is known, before anything is sent.
+func TestAlertRuleParameterKnownOnlyAtApply(t *testing.T) {
+	mockapi.RequireTerraform(t)
+	later := func(input, params string) string {
+		return fmt.Sprintf(`
+resource "terraform_data" "x" {
+  input = %s
+}
+`, input) + ruleConfig("  parameters = "+params)
+	}
+	t.Run("applies", func(t *testing.T) {
+		_, s := newMockAlerts(t)
+		resource.UnitTest(t, resource.TestCase{
+			ProtoV6ProviderFactories: mockapi.Factories(),
+			Steps: []resource.TestStep{
+				{
+					Config: later("7", `{ count = terraform_data.x.output }`),
+					Check: resource.ComposeAggregateTestCheckFunc(
+						resource.TestCheckResourceAttr(rule, "parameters.count", "7"),
+						resource.TestCheckResourceAttr(rule, "effective_parameters.count", "7"),
+					),
+				},
+				{Config: later("7", `{ count = terraform_data.x.output }`), PlanOnly: true},
+			},
+		})
+		if body := string(s.LastBody("POST /alert-rules")); !strings.Contains(body, `"parameters":{"count":7}`) {
+			t.Errorf("create body = %s", body)
+		}
+	})
+	t.Run("the range is checked once the value is known", func(t *testing.T) {
+		_, s := newMockAlerts(t)
+		resource.UnitTest(t, resource.TestCase{
+			ProtoV6ProviderFactories: mockapi.Factories(),
+			Steps: []resource.TestStep{{Config: later("5000", `{ count = terraform_data.x.output }`),
+				ExpectError: regexp.MustCompile(`Alert parameter out of range`)}},
+		})
+		if n := s.CountWrites("POST /alert-rules"); n != 0 {
+			t.Errorf("%d creates sent", n)
+		}
+	})
+	t.Run("the name is checked at plan time", func(t *testing.T) {
+		newMockAlerts(t)
+		resource.UnitTest(t, resource.TestCase{
+			ProtoV6ProviderFactories: mockapi.Factories(),
+			Steps: []resource.TestStep{{Config: later("7", `{ surprise = terraform_data.x.output }`), PlanOnly: true,
+				ExpectError: regexp.MustCompile(`Unknown alert parameter`)}},
+		})
+	})
+}
+
+// An import cannot read the rule while Pro's renewal is unpaid, so it fails
+// with when to renew instead of keeping a state with only the id.
+func TestAlertRuleImportDuringRenewalFails(t *testing.T) {
+	mockapi.RequireTerraform(t)
+	m, _ := newMockAlerts(t)
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: mockapi.Factories(),
+		Steps: []resource.TestStep{
+			{Config: ruleConfig(`  parameters = { count = 7 }`)},
+			{
+				PreConfig: m.setRenewal(true), Config: ruleConfig(`  parameters = { count = 7 }`),
+				ResourceName: rule, ImportState: true, ImportStateId: "alr_1",
+				ExpectError: regexp.MustCompile(`(?s)Can't import while the Pantech Pro renewal is unpaid.*Renew it by\s+2027-01-09T00:00:00Z.*retry\s+the\s+import`),
+			},
+			// Once renewed, the same import works.
+			{
+				PreConfig: m.setRenewal(false), Config: ruleConfig(`  parameters = { count = 7 }`),
+				ResourceName: rule, ImportState: true, ImportStateId: "alr_1", ImportStateVerify: true, ImportStateVerifyIgnore: []string{"parameters"},
+			},
+		},
+	})
+}
+
+// A dropped parameter whose default cannot be read fails the update and
+// changes nothing, so the next apply resets it instead of the rule silently
+// keeping the old value.
+func TestAlertRuleResetRetriedWhenCatalogueUnreadable(t *testing.T) {
+	mockapi.RequireTerraform(t)
+	m, s := newMockAlerts(t)
+	both := ruleConfig(`
+  parameters = {
+    count          = 7
+    window_minutes = 20
+  }`)
+	dropped := ruleConfig(`  parameters = { count = 7 }`)
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: mockapi.Factories(),
+		Steps: []resource.TestStep{
+			{Config: both},
+			{PreConfig: m.setHideTypes(true), Config: dropped, ExpectError: regexp.MustCompile(`Alert rule parameters not reset`)},
+			// The failed update kept window_minutes in state: still planned.
+			{PreConfig: m.setHideTypes(false), Config: dropped, PlanOnly: true, ExpectNonEmptyPlan: true},
+			{
+				Config: dropped,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(rule, "parameters.%", "1"),
+					resource.TestCheckResourceAttr(rule, "effective_parameters.window_minutes", "10"),
+				),
+			},
+			{Config: dropped, PlanOnly: true},
+		},
+	})
+	if n := s.CountWrites("PATCH /alert-rules/"); n != 1 {
+		t.Errorf("%d PATCHes, want 1 (the reset, once the catalogue is back)", n)
+	}
+	if body := string(s.LastBody("PATCH /alert-rules/alr_1")); body != `{"parameters":{"window_minutes":10}}` {
+		t.Errorf("PATCH body = %s", body)
+	}
 }

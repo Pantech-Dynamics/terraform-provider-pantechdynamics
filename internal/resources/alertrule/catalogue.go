@@ -9,6 +9,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/client"
 )
@@ -20,7 +21,9 @@ import (
 // catalogue could not be read: the API checks everything again.
 
 // ModifyPlan checks type and parameters against the catalogue when either
-// changes, so an unchanged rule costs no extra request.
+// changes, so an unchanged rule costs no extra request. A parameter whose
+// value is not known yet (it comes from another resource) has its name
+// checked now and its value at apply, by the API.
 func (r *Resource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.Plan.Raw.IsNull() || r.api == nil {
 		return
@@ -37,22 +40,36 @@ func (r *Resource) ModifyPlan(ctx context.Context, req resource.ModifyPlanReques
 			return
 		}
 	}
-	params, diags := int64Map(ctx, plan.Parameters)
-	resp.Diagnostics.Append(diags...)
-	if diags.HasError() {
-		return
-	}
-	checkAgainstCatalogue(plan.Type.ValueString(), params, r.catalogue(ctx), &resp.Diagnostics)
+	// A catalogue that cannot be read checks nothing: the apply explains why.
+	types, _ := r.catalogue(ctx)
+	checkAgainstCatalogue(plan.Type.ValueString(), plannedParams(plan.Parameters), types, &resp.Diagnostics)
 }
 
-// catalogue reads the type catalogue, or nil when it cannot be read (for
-// example without Pantech Pro, which the apply then explains).
-func (r *Resource) catalogue(ctx context.Context) []client.AlertType {
-	types, err := r.api.ListAlertTypes(ctx)
-	if err != nil {
+// plannedParams reads the planned parameters for the catalogue check
+// without converting them all to numbers, which fails on a value that is
+// not known yet. Each name maps to its value, or to nil while the value is
+// unknown.
+func plannedParams(m types.Map) map[string]*int64 {
+	if m.IsNull() || m.IsUnknown() {
 		return nil
 	}
-	return types
+	out := make(map[string]*int64, len(m.Elements()))
+	for k, v := range m.Elements() {
+		n, ok := v.(types.Int64)
+		if !ok || n.IsNull() || n.IsUnknown() {
+			out[k] = nil
+			continue
+		}
+		value := n.ValueInt64()
+		out[k] = &value
+	}
+	return out
+}
+
+// catalogue reads the type catalogue. It fails, for example, without
+// Pantech Pro.
+func (r *Resource) catalogue(ctx context.Context) ([]client.AlertType, error) {
+	return r.api.ListAlertTypes(ctx)
 }
 
 func findType(types []client.AlertType, name string) (client.AlertType, bool) {
@@ -65,15 +82,16 @@ func findType(types []client.AlertType, name string) (client.AlertType, bool) {
 }
 
 // checkAgainstCatalogue reports an unknown type, an unknown parameter and a
-// value out of its range. An empty catalogue checks nothing.
-func checkAgainstCatalogue(ruleType string, params map[string]int64, types []client.AlertType, diags *diag.Diagnostics) {
-	if len(types) == 0 {
+// value out of its range. A nil value is not known yet, so only its name is
+// checked. An empty catalogue checks nothing.
+func checkAgainstCatalogue(ruleType string, params map[string]*int64, catalogue []client.AlertType, diags *diag.Diagnostics) {
+	if len(catalogue) == 0 {
 		return
 	}
-	spec, ok := findType(types, ruleType)
+	spec, ok := findType(catalogue, ruleType)
 	if !ok {
-		names := make([]string, 0, len(types))
-		for _, t := range types {
+		names := make([]string, 0, len(catalogue))
+		for _, t := range catalogue {
 			names = append(names, t.Type)
 		}
 		diags.AddAttributeError(path.Root("type"), "Unknown alert type",
@@ -99,8 +117,8 @@ func checkAgainstCatalogue(ruleType string, params map[string]int64, types []cli
 			diags.AddAttributeError(at, "Unknown alert parameter", fmt.Sprintf("%s takes no parameters; remove %q.", ruleType, k))
 		case p == nil:
 			diags.AddAttributeError(at, "Unknown alert parameter", fmt.Sprintf("%q is not a parameter of %s. Its parameters are: %s.", k, ruleType, paramNames(spec)))
-		case v < p.Min || v > p.Max:
-			diags.AddAttributeError(at, "Alert parameter out of range", fmt.Sprintf("%s of %s must be between %d and %d, got %d.", k, ruleType, p.Min, p.Max, v))
+		case v != nil && (*v < p.Min || *v > p.Max):
+			diags.AddAttributeError(at, "Alert parameter out of range", fmt.Sprintf("%s of %s must be between %d and %d, got %d.", k, ruleType, p.Min, p.Max, *v))
 		}
 	}
 }
@@ -115,8 +133,8 @@ func paramNames(t client.AlertType) string {
 
 // resetDropped adds to req the default of each parameter the configuration
 // no longer sets, where the rule does not already use it. It returns the
-// parameters it could not reset, because the catalogue has no default for
-// them (or could not be read).
+// parameters it could not reset, because the rule's type in the catalogue
+// has no default for them.
 func resetDropped(req *client.UpdateAlertRuleRequest, dropped []string, effective map[string]int64, spec client.AlertType, haveSpec bool) []string {
 	var unreset []string
 	for _, k := range dropped {
