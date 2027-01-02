@@ -64,7 +64,7 @@ resource "pantechdynamics_alert_rule" "risky_network" {
 - `channels` (Attributes) Where the rule's alerts go. Left out, email and the in-app inbox go to the organization's owners and admins. Set, it replaces the channels as a whole: an attribute left out of it is off. Changed in place. (see [below for nested schema](#nestedatt--channels))
 - `cooldown_minutes` (Number) The rule fires at most once in this many minutes, 5 to 10080. Defaults to 60. Changed in place.
 - `enabled` (Boolean) Whether the rule is checked. Defaults to true. Changed in place.
-- `parameters` (Map of Number) The type's parameters to set, by name, as whole numbers (see type for each type's parameters and defaults; the API checks each one's range). A parameter left out takes its default when the rule is created. The API merges a change onto the rule's parameters, so removing a parameter from this map later keeps its current value: set it to the value you want instead. effective_parameters shows every parameter as the rule uses it. Changed in place.
+- `parameters` (Map of Number) The type's parameters to set, by name, as whole numbers (see type, or the pantechdynamics_alert_types data source, for each type's parameters, defaults and ranges, which are checked at plan time). A parameter left out takes its default; removing one from this map later puts it back to its default. effective_parameters shows every parameter as the rule uses it. Changed in place.
 
 ### Read-Only
 
