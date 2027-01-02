@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.19.1 (2027-01-02)
+
+BUG FIXES:
+
+- `pantechdynamics_alert_rule`: a parameter whose value is only known at apply, such as `parameters = { count = terraform_data.x.output }`, no longer fails the plan with a value conversion error. Its name is checked at plan time and its range once the value is known, before anything is sent.
+- `pantechdynamics_alert_rule`: an import by id while a Pantech Pro renewal is unpaid now fails with the date to renew by, instead of succeeding with a rule that has no type, which the next plan would have replaced. A refresh of a rule already in state still keeps it with a warning.
+- `pantechdynamics_alert_rule`: removing a parameter from `parameters` when the type catalogue cannot be read now fails the apply and changes nothing, so the next apply puts the parameter back to its default. Before, the apply succeeded with a warning and the rule kept the old value with no later plan to fix it.
+
 ## 0.19.0 (2027-01-02)
 
 FEATURES:
