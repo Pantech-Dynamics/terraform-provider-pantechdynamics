@@ -25,6 +25,7 @@ import (
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/instanceaccess"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/instancesizing"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/ippreset"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/kubernetescosts"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/kubernetesversions"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/lookups"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/datasources/plans"
@@ -37,6 +38,7 @@ import (
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/accesspolicy"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/accesspolicyattachment"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/accesssettings"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/alertrule"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/bucket"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/bucketdomain"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/bucketnotification"
@@ -64,6 +66,7 @@ import (
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/instance"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/kubernetesaddon"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/kubernetescluster"
+	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/kubernetescostinsights"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/kubernetesnodepool"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/loadbalancer"
 	"github.com/Pantech-Dynamics/terraform-provider-pantechdynamics/internal/resources/network"
@@ -261,6 +264,7 @@ func (p *PantechDynamicsProvider) Resources(_ context.Context) []func() resource
 		accesspolicy.New,
 		accesspolicyattachment.New,
 		accesssettings.New,
+		alertrule.New,
 		certificate.New,
 		certificateimport.New,
 		bucket.New,
@@ -288,6 +292,7 @@ func (p *PantechDynamicsProvider) Resources(_ context.Context) []func() resource
 		kubernetescluster.New,
 		kubernetesnodepool.New,
 		kubernetesaddon.New,
+		kubernetescostinsights.New,
 		loadbalancer.New,
 		network.New,
 		portforward.New,
@@ -344,6 +349,7 @@ func (p *PantechDynamicsProvider) DataSources(_ context.Context) []func() dataso
 		images.NewSingle,
 		instanceaccess.New,
 		instancesizing.New,
+		kubernetescosts.New,
 		kubernetesversions.New,
 		lookups.NewDatabase,
 		lookups.NewDNSZone,
