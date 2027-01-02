@@ -73,6 +73,7 @@ var notFoundCodes = map[string]bool{
 	"FUNCTION_SCHEDULE_NOT_FOUND":  true,
 	"FUNCTION_VERSION_NOT_FOUND":   true,
 	"FUNCTION_SECRET_NOT_FOUND":    true,
+	CodeAlertRuleNotFound:          true,
 }
 
 // notFoundOn404 are not-found codes that count only on a 404 status:
